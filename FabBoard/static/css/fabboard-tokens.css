@@ -1,0 +1,799 @@
+/* FabBoard — JETONS DU SKIN PUNDUS (3 niveaux)
+   ============================================================================
+   Niveau 1 — GLOBAL / THÈME : primitives visuelles (rampes de couleur clair
+              et sombre, échelle d'espace, de traits, de rayons, de tailles,
+              d'ombres, durées, empilement, grain, mascotte, polices).
+   Niveau 2 — APP / SKIN : rôles sémantiques du skin Pundus (papier, encre,
+              ruban, badge, ombre, page), mappés sur les primitives.
+   Niveau 3 — WIDGET : taille (tuile / large / plein / murale), accent de
+              catégorie (data-fond ou widget), thème clair/sombre du widget.
+   Aucune règle de composant dans ce fichier : uniquement des variables.
+   `pundus.css` ne consomme que ces variables (zéro couleur ou mesure en dur).
+   ========================================================================== */
+
+/* ========== 1. NIVEAU GLOBAL / THÈME — PRIMITIVES ========== */
+:root {
+    /* Espacement : 1 pas = 4 px. */
+    --fb-space-0: 0px;
+    --fb-space-1: 4px;
+    --fb-space-2: 8px;
+    --fb-space-3: 12px;
+    --fb-space-4: 16px;
+    --fb-space-5: 20px;
+    --fb-space-6: 24px;
+    --fb-space-7: 28px;
+    --fb-space-8: 32px;
+    --fb-space-9: 40px;
+
+    /* Traits, rayons, ombres, empilement, durées. */
+    --fb-stroke-0: 0px;
+    --fb-stroke-1: 1px;
+    --fb-stroke-2: 2px;
+    --fb-stroke-3: 3px;
+    --fb-stroke-4: 4px;
+    --fb-stroke-5: 5px;
+    --fb-stroke-6: 6px;
+    --fb-radius-xs: 6px;
+    --fb-radius-sm: 10px;
+    --fb-radius-md: 14px;
+    --fb-radius-lg: 18px;
+    --fb-radius-xl: 24px;
+    --fb-radius-pill: 999px;
+    --fb-radius-a: 18px 14px 22px 12px / 14px 20px 12px 18px;
+    --fb-radius-b: 14px 22px 12px 20px / 20px 12px 22px 14px;
+    --fb-radius-c: 22px 12px 18px 15px / 12px 18px 14px 22px;
+    --fb-radius-d: 12px 19px 15px 23px / 22px 14px 20px 12px;
+    --fb-radius-e: 20px 15px 23px 13px / 13px 21px 14px 19px;
+    --fb-radius-f: 16px 23px 13px 19px / 18px 13px 21px 16px;
+    --fb-radius-ribbon: 14px 10px 16px 9px / 10px 15px 9px 14px;
+    --fb-radius-badge: 999px;
+    --fb-shadow-step: 2px;
+    --fb-shadow-card-clair: 6px 6px 0 #0b111a, inset 0 0 0 2px #f8efd7;
+    --fb-shadow-card-sombre: 6px 6px 0 #05090f, inset 0 0 0 2px #f8efd7;
+    --fb-shadow-ribbon: 3px 3px 0 #0b111a;
+    --fb-shadow-row: 2px 2px 0 #0b111a;
+    --fb-z-base: 0;
+    --fb-z-grain: 0;
+    --fb-z-content: 1;
+    --fb-z-mascot: 0;
+    --fb-z-ribbon: 2;
+    --fb-z-top: 10;
+    --fb-z-overlay: 1000;
+    --fb-dur-fast: 120ms;
+    --fb-dur-base: 220ms;
+    --fb-dur-slide: 420ms;
+    --fb-dur-progress: 8s;
+    --fb-ease-base: ease-out;
+
+    /* Échelle typographique (mobile → murale) et graisses. */
+    --fb-size-1: 10px;
+    --fb-size-2: 11px;
+    --fb-size-3: 12px;
+    --fb-size-4: 13px;
+    --fb-size-5: 15px;
+    --fb-size-6: 18px;
+    --fb-size-7: 22px;
+    --fb-size-8: 26px;
+    --fb-size-9: 32px;
+    --fb-size-10: 40px;
+    --fb-size-11: 52px;
+    --fb-size-12: 64px;
+    --fb-weight-regular: 400;
+    --fb-weight-bold: 700;
+    --fb-line-tight: 1;
+    --fb-line-snug: 1.18;
+    --fb-line-body: 1.35;
+
+    /* Polices embarquées (déjà déclarées par fonts.css / refonte.css). */
+    --fb-font-display: 'Luckiest Guy', 'Inter Tight', 'Inter', sans-serif;
+    --fb-font-title: 'Inter Tight', 'Inter', sans-serif;
+    --fb-font-body: 'Inter', sans-serif;
+
+    /* Grain de papier et mascotte en filigrane. */
+    --fb-grain-image: url('../img/fb-grain.png');
+    --fb-grain-size: 180px 180px;
+    --fb-grain-opacity-clair: 0.26;
+    --fb-grain-opacity-sombre: 0.12;
+    --fb-grain-blend-clair: multiply;
+    --fb-grain-blend-sombre: screen;
+    --fb-mascot-image: url('../img/pundus-mascotte.svg');
+    --fb-mascot-size: 46% 46%;
+    --fb-mascot-pos: right -8% bottom -10%;
+    --fb-mascot-repeat: no-repeat;
+    --fb-mascot-opacity-clair: 0.10;
+    --fb-mascot-opacity-sombre: 0.07;
+    --fb-mascot-filter-clair: none;
+    --fb-mascot-filter-sombre: invert(0.92) sepia(0.18) saturate(0.35);
+
+    /* Rampes de couleur — THÈME CLAIR (papier ochre + cartes crème). */
+    --fb-c-night-bg: #14263a;
+    --fb-c-night-bg-deep: #0b1524;
+    --fb-c-ink: #1f1b14;
+    --fb-c-muted: #5a4d37;
+    --fb-c-cream: #f6edcf;
+    --fb-c-cream-2: #fff7e2;
+    --fb-c-cream-line: #d8c8a2;
+    --fb-c-ribbon: #f8efd7;
+    --fb-c-ribbon-ink: #1f1b14;
+    --fb-c-badge: #f3c44f;
+    --fb-c-badge-ink: #20180a;
+    --fb-c-badge-dot: #1f1b14;
+    --fb-c-page-grain: #d9a11e;
+    --fb-c-page-light: #f0c65c;
+    --fb-c-page-shadow: #0b111a;
+    --fb-c-accent: #c6901a;
+
+    /* Catégories — mode clair : fond, encre, encre atténuée, panneau intérieur. */
+    --fb-cat-cream-bg: #f6edcf;
+    --fb-cat-cream-ink: #1f1b14;
+    --fb-cat-cream-muted: #5a4d37;
+    --fb-cat-cream-inner: #fff7e2;
+    --fb-cat-ochre-bg: #e9b229;
+    --fb-cat-ochre-ink: #241a07;
+    --fb-cat-ochre-muted: #4d390e;
+    --fb-cat-ochre-inner: #fbf2d8;
+    --fb-cat-lav-bg: #9a88df;
+    --fb-cat-lav-ink: #1c1530;
+    --fb-cat-lav-muted: #251c45;
+    --fb-cat-lav-inner: #d7cdf7;
+    --fb-cat-brown-bg: #b77d5f;
+    --fb-cat-brown-ink: #1f140f;
+    --fb-cat-brown-muted: #321a10;
+    --fb-cat-brown-inner: #f5e3d2;
+    --fb-cat-blue-bg: #55b7dc;
+    --fb-cat-blue-ink: #0b2834;
+    --fb-cat-blue-muted: #12333f;
+    --fb-cat-blue-inner: #d3eff9;
+    --fb-cat-green-bg: #78c2a0;
+    --fb-cat-green-ink: #0e2a1e;
+    --fb-cat-green-muted: #1a3a2c;
+    --fb-cat-green-inner: #d9f0e3;
+    --fb-cat-coral-bg: #e88d76;
+    --fb-cat-coral-ink: #2d140d;
+    --fb-cat-coral-muted: #4d2115;
+    --fb-cat-coral-inner: #fbe0d6;
+    --fb-cat-orange-bg: #f0a35a;
+    --fb-cat-orange-ink: #2c1707;
+    --fb-cat-orange-muted: #4d2b0f;
+    --fb-cat-orange-inner: #fde4c4;
+    --fb-cat-rose-bg: #ee9ab9;
+    --fb-cat-rose-ink: #32121f;
+    --fb-cat-rose-muted: #4f1f33;
+    --fb-cat-rose-inner: #fbe0ea;
+    --fb-cat-slate-bg: #b8c4d2;
+    --fb-cat-slate-ink: #17212b;
+    --fb-cat-slate-muted: #2b3946;
+    --fb-cat-slate-inner: #e7edf3;
+
+    /* Catégories — mode sombre. */
+    --fb-cat-cream-bg-d: #2c2a23;
+    --fb-cat-cream-ink-d: #f7eed9;
+    --fb-cat-cream-muted-d: #d0c2a3;
+    --fb-cat-cream-inner-d: #3a362c;
+    --fb-cat-ochre-bg-d: #5d4716;
+    --fb-cat-ochre-ink-d: #fff2d1;
+    --fb-cat-ochre-muted-d: #f0d69a;
+    --fb-cat-ochre-inner-d: #3a301c;
+    --fb-cat-lav-bg-d: #443872;
+    --fb-cat-lav-ink-d: #f7efff;
+    --fb-cat-lav-muted-d: #d9c9f7;
+    --fb-cat-lav-inner-d: #302850;
+    --fb-cat-brown-bg-d: #5d3d2e;
+    --fb-cat-brown-ink-d: #ffeede;
+    --fb-cat-brown-muted-d: #e7c5ad;
+    --fb-cat-brown-inner-d: #3b281f;
+    --fb-cat-blue-bg-d: #1c4a60;
+    --fb-cat-blue-ink-d: #eefaff;
+    --fb-cat-blue-muted-d: #b7e0ef;
+    --fb-cat-blue-inner-d: #173846;
+    --fb-cat-green-bg-d: #225242;
+    --fb-cat-green-ink-d: #ecfff6;
+    --fb-cat-green-muted-d: #b5e2cd;
+    --fb-cat-green-inner-d: #1b3e32;
+    --fb-cat-coral-bg-d: #6a3a2e;
+    --fb-cat-coral-ink-d: #fff0e8;
+    --fb-cat-coral-muted-d: #f0c5b3;
+    --fb-cat-coral-inner-d: #47271f;
+    --fb-cat-orange-bg-d: #684218;
+    --fb-cat-orange-ink-d: #fff3e0;
+    --fb-cat-orange-muted-d: #f0cca0;
+    --fb-cat-orange-inner-d: #452d14;
+    --fb-cat-rose-bg-d: #623349;
+    --fb-cat-rose-ink-d: #fff0f6;
+    --fb-cat-rose-muted-d: #f0c3d5;
+    --fb-cat-rose-inner-d: #422333;
+    --fb-cat-slate-bg-d: #3b4754;
+    --fb-cat-slate-ink-d: #f4f8fc;
+    --fb-cat-slate-muted-d: #cfdae4;
+    --fb-cat-slate-inner-d: #2b343e;
+
+    /* Pastilles d'état (fixes, indépendantes du fond de catégorie). */
+    --fb-pill-blue-bg: #d7eefb;
+    --fb-pill-blue-fg: #103a50;
+    --fb-pill-blue-dot: #1c86bb;
+    --fb-pill-coral-bg: #fde3cc;
+    --fb-pill-coral-fg: #4a2608;
+    --fb-pill-coral-dot: #c96812;
+    --fb-pill-red-bg: #fbd9d6;
+    --fb-pill-red-fg: #551410;
+    --fb-pill-red-dot: #c9352e;
+    --fb-pill-yellow-bg: #fbecc4;
+    --fb-pill-yellow-fg: #4a3505;
+    --fb-pill-yellow-dot: #b88712;
+    --fb-pill-violet-bg: #ebe2ff;
+    --fb-pill-violet-fg: #35205e;
+    --fb-pill-violet-dot: #7f5bd1;
+    --fb-pill-neutral-bg: #f6edcf;
+    --fb-pill-neutral-fg: #1f1b14;
+    --fb-pill-neutral-dot: #6375bb;
+
+    /* Pastilles d'état — mode sombre. */
+    --fb-pill-blue-bg-d: #16384a;
+    --fb-pill-blue-fg-d: #bfe9fb;
+    --fb-pill-blue-dot-d: #6dc7e8;
+    --fb-pill-coral-bg-d: #4b2c16;
+    --fb-pill-coral-fg-d: #ffd7b5;
+    --fb-pill-coral-dot-d: #f0a05a;
+    --fb-pill-red-bg-d: #4f211d;
+    --fb-pill-red-fg-d: #ffd0cb;
+    --fb-pill-red-dot-d: #f2857f;
+    --fb-pill-yellow-bg-d: #463a18;
+    --fb-pill-yellow-fg-d: #ffedb8;
+    --fb-pill-yellow-dot-d: #e0b54a;
+    --fb-pill-violet-bg-d: #382b57;
+    --fb-pill-violet-fg-d: #e6d8ff;
+    --fb-pill-violet-dot-d: #b59cf0;
+    --fb-pill-neutral-bg-d: #3a362c;
+    --fb-pill-neutral-fg-d: #f7eed9;
+    --fb-pill-neutral-dot-d: #d9b24b;
+}
+
+
+/* ========== 4. NIVEAU GLOBAL — VALEURS BRUTES DE COMPATIBILITÉ ==========
+   Valeurs reprises à l’identique des feuilles historiques (Classique et styles
+   inline des widgets) pour que chaque valeur visuelle passe par une variable
+   sans changer le rendu existant. À remplacer progressivement par les jetons
+   sémantiques du skin Pundus. */
+:root {
+    --fb-brut-c-0d1321: #0d1321;
+    --fb-brut-c-0f172a: #0f172a;
+    --fb-brut-c-111827: #111827;
+    --fb-brut-c-182033: #182033;
+    --fb-brut-c-1a1914: #1a1914;
+    --fb-brut-c-1e293b: #1e293b;
+    --fb-brut-c-1f1e19: #1f1e19;
+    --fb-brut-c-1f2937: #1f2937;
+    --fb-brut-c-263449: #263449;
+    --fb-brut-c-2db98c: #2db98c;
+    --fb-brut-c-2dd4bf: #2dd4bf;
+    --fb-brut-c-35205e: #35205e;
+    --fb-brut-c-38bdf8: #38bdf8;
+    --fb-brut-c-3cb5e4: #3cb5e4;
+    --fb-brut-c-3f0d12: #3f0d12;
+    --fb-brut-c-475569: #475569;
+    --fb-brut-c-4a3505: #4a3505;
+    --fb-brut-c-4ade80: #4ade80;
+    --fb-brut-c-60a5fa: #60a5fa;
+    --fb-brut-c-64748b: #64748b;
+    --fb-brut-c-75c4ed: #75c4ed;
+    --fb-brut-c-7dd3fc: #7dd3fc;
+    --fb-brut-c-7f5bd1: #7f5bd1;
+    --fb-brut-c-86efac: #86efac;
+    --fb-brut-c-8f1f19: #8f1f19;
+    --fb-brut-c-94a3b8: #94a3b8;
+    --fb-brut-c-a5b4fc: #a5b4fc;
+    --fb-brut-c-a78bfa: #a78bfa;
+    --fb-brut-c-a98bf2: #a98bf2;
+    --fb-brut-c-b88712: #b88712;
+    --fb-brut-c-bbf7d0: #bbf7d0;
+    --fb-brut-c-c4b5fd: #c4b5fd;
+    --fb-brut-c-c9b384: #c9b384;
+    --fb-brut-c-caade5: #caade5;
+    --fb-brut-c-cbd5e1: #cbd5e1;
+    --fb-brut-c-e2e8f0: #e2e8f0;
+    --fb-brut-c-ebe2ff: #ebe2ff;
+    --fb-brut-c-f1f5f9: #f1f5f9;
+    --fb-brut-c-f29a52: #f29a52;
+    --fb-brut-c-f472b6: #f472b6;
+    --fb-brut-c-f6c445: #f6c445;
+    --fb-brut-c-f87171: #f87171;
+    --fb-brut-c-f8fafc: #f8fafc;
+    --fb-brut-c-f9dd70: #f9dd70;
+    --fb-brut-c-facc15: #facc15;
+    --fb-brut-c-fb923c: #fb923c;
+    --fb-brut-c-fbbf24: #fbbf24;
+    --fb-brut-c-fbecc4: #fbecc4;
+    --fb-brut-c-fca5a5: #fca5a5;
+    --fb-brut-c-fcd34d: #fcd34d;
+    --fb-brut-c-fdba74: #fdba74;
+    --fb-brut-c-fde68a: #fde68a;
+    --fb-brut-c-fea087: #fea087;
+    --fb-brut-c-fecaca: #fecaca;
+    --fb-brut-c-ff9a94: #ff9a94;
+    --fb-brut-c-ffffff: #ffffff;
+    --fb-brut-px-1: 1px;
+    --fb-brut-px-1_5: 1.5px;
+    --fb-brut-px-2: 2px;
+    --fb-brut-px-3: 3px;
+    --fb-brut-px-4: 4px;
+    --fb-brut-px-5: 5px;
+    --fb-brut-px-6: 6px;
+    --fb-brut-px-7: 7px;
+    --fb-brut-px-8: 8px;
+    --fb-brut-px-8_5: 8.5px;
+    --fb-brut-px-9: 9px;
+    --fb-brut-px-9_5: 9.5px;
+    --fb-brut-px-10: 10px;
+    --fb-brut-px-10_5: 10.5px;
+    --fb-brut-px-11: 11px;
+    --fb-brut-px-11_5: 11.5px;
+    --fb-brut-px-12: 12px;
+    --fb-brut-px-12_5: 12.5px;
+    --fb-brut-px-13: 13px;
+    --fb-brut-px-14: 14px;
+    --fb-brut-px-15: 15px;
+    --fb-brut-px-16: 16px;
+    --fb-brut-px-17: 17px;
+    --fb-brut-px-18: 18px;
+    --fb-brut-px-19: 19px;
+    --fb-brut-px-20: 20px;
+    --fb-brut-px-21: 21px;
+    --fb-brut-px-22: 22px;
+    --fb-brut-px-23: 23px;
+    --fb-brut-px-24: 24px;
+    --fb-brut-px-26: 26px;
+    --fb-brut-px-28: 28px;
+    --fb-brut-px-30: 30px;
+    --fb-brut-px-32: 32px;
+    --fb-brut-px-34: 34px;
+    --fb-brut-px-36: 36px;
+    --fb-brut-px-40: 40px;
+    --fb-brut-px-44: 44px;
+    --fb-brut-px-46: 46px;
+    --fb-brut-px-48: 48px;
+    --fb-brut-px-52: 52px;
+    --fb-brut-px-56: 56px;
+    --fb-brut-px-60: 60px;
+    --fb-brut-px-64: 64px;
+    --fb-brut-px-72: 72px;
+    --fb-brut-px-80: 80px;
+    --fb-brut-px-84: 84px;
+    --fb-brut-px-96: 96px;
+    --fb-brut-px-104: 104px;
+    --fb-brut-px-120: 120px;
+    --fb-brut-px-180: 180px;
+    --fb-brut-px-340: 340px;
+    --fb-brut-px-420: 420px;
+    --fb-brut-px-999: 999px;
+    --fb-brut-px-9999: 9999px;
+    --fb-brut-rgba-1: rgba(56,189,248,0.18);
+    --fb-brut-rgba-2: rgba(148,163,184,0.06);
+    --fb-brut-rgba-3: rgba(255,255,255,0.1);
+    --fb-brut-rgba-4: rgba(148,163,184,0.12);
+    --fb-brut-rgba-5: rgba(99,102,241,0.18);
+    --fb-brut-rgba-6: rgba(249,115,22,0.18);
+    --fb-brut-rgba-7: rgba(74,222,128,0.16);
+    --fb-brut-rgba-8: rgba(239,68,68,0.2);
+    --fb-brut-rgba-9: rgba(245,158,11,0.2);
+    --fb-brut-rgba-10: rgba(251,191,36,0.15);
+    --fb-brut-rgba-11: rgba(148,163,184,0.1);
+    --fb-brut-rgba-12: rgba(251,191,36,0.65);
+    --fb-brut-rgba-13: rgba(251,191,36,0.16);
+    --fb-brut-rgba-14: rgba(15,23,42,0.78);
+    --fb-brut-rgba-15: rgba(251,191,36,0.25);
+    --fb-brut-rgba-16: rgba(41,37,18,0.72);
+    --fb-brut-rgba-17: rgba(30,41,59,0.75);
+    --fb-brut-rgba-18: rgba(148,163,184,0.35);
+    --fb-brut-rgba-19: rgba(239,68,68,0.18);
+    --fb-brut-rgba-20: rgba(248,113,113,0.42);
+    --fb-brut-rgba-21: rgba(34,197,94,0.16);
+    --fb-brut-rgba-22: rgba(74,222,128,0.4);
+    --fb-brut-rgba-23: rgba(251,191,36,0.22);
+    --fb-brut-rgba-24: rgba(239,68,68,0.08);
+    --fb-brut-rgba-25: rgba(15,23,42,0.7);
+    --fb-brut-rgba-26: rgba(2,6,23,0.55);
+    --fb-brut-rgba-27: rgba(251,191,36,0.32);
+    --fb-brut-rgba-28: rgba(30,41,59,0.45);
+    --fb-brut-rgba-29: rgba(15,23,42,0.55);
+    --fb-brut-rgba-30: rgba(148,163,184,0.22);
+}
+
+/* ========== 2. NIVEAU APP / SKIN PUNDUS — RÔLES SÉMANTIQUES ========== */
+body.dashboard-tv[data-fb-skin="pundus"] {
+    --fb-skin-font-title: var(--fb-font-display);
+    --fb-skin-font-number: var(--fb-font-display);
+    --fb-skin-font-ui: var(--fb-font-title);
+    --fb-skin-font-body: var(--fb-font-body);
+    --fb-skin-page-bg: var(--fb-c-night-bg);
+    --fb-skin-page-ink: var(--fb-c-cream);
+    --fb-skin-page-grain-opacity: var(--fb-grain-opacity-clair);
+    --fb-skin-page-grain-blend: var(--fb-grain-blend-clair);
+    --fb-skin-border-w: var(--fb-stroke-4);
+    --fb-skin-border-w-inner: var(--fb-stroke-3);
+    --fb-skin-border-w-thin: var(--fb-stroke-2);
+    --fb-skin-ribbon-bg: var(--fb-c-ribbon);
+    --fb-skin-ribbon-ink: var(--fb-c-ribbon-ink);
+    --fb-skin-ribbon-border: var(--fb-c-ink);
+    --fb-skin-badge-bg: var(--fb-c-badge);
+    --fb-skin-badge-ink: var(--fb-c-badge-ink);
+    --fb-skin-badge-dot: var(--fb-c-badge-dot);
+    --fb-skin-picto-bg: var(--fb-c-ink);
+    --fb-skin-picto-ink: var(--fb-c-ribbon);
+    --fb-skin-card-shadow: var(--fb-shadow-card-clair);
+    --fb-skin-row-shadow: var(--fb-shadow-row);
+    --fb-skin-grain-opacity: var(--fb-grain-opacity-clair);
+    --fb-skin-grain-blend: var(--fb-grain-blend-clair);
+    --fb-skin-mascot-opacity: var(--fb-mascot-opacity-clair);
+    --fb-skin-mascot-filter: var(--fb-mascot-filter-clair);
+    --fb-skin-radius-card: var(--fb-radius-a);
+    --fb-skin-radius-panel: var(--fb-radius-c);
+    --fb-skin-radius-row: var(--fb-radius-sm);
+}
+
+body.dashboard-tv[data-fb-skin="pundus"][data-fb-theme="sombre"],
+body.dashboard-tv[data-fb-skin="pundus"].fb-theme-sombre {
+    --fb-skin-page-bg: var(--fb-c-night-bg-deep);
+    --fb-skin-page-ink: var(--fb-c-cream);
+    --fb-skin-page-grain-opacity: var(--fb-grain-opacity-sombre);
+    --fb-skin-page-grain-blend: var(--fb-grain-blend-sombre);
+    --fb-skin-card-shadow: var(--fb-shadow-card-sombre);
+    --fb-skin-grain-opacity: var(--fb-grain-opacity-sombre);
+    --fb-skin-grain-blend: var(--fb-grain-blend-sombre);
+    --fb-skin-mascot-opacity: var(--fb-mascot-opacity-sombre);
+    --fb-skin-mascot-filter: var(--fb-mascot-filter-sombre);
+}
+
+/* ========== 3. NIVEAU WIDGET — THÈME DU WIDGET, TAILLE, CATÉGORIE ========== */
+
+/* 3a. Thème clair / sombre propre au widget : mappe les rôles sémantiques. */
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-clair {
+    --fb-p-card: var(--fb-cat-cream-bg);
+    --fb-p-ink: var(--fb-cat-cream-ink);
+    --fb-p-muted: var(--fb-cat-cream-muted);
+    --fb-p-inner: var(--fb-cat-cream-inner);
+    --fb-p-inner-ink: var(--fb-cat-cream-ink);
+    --fb-p-rule: var(--fb-c-cream-line);
+    --fb-p-shadow-color: var(--fb-c-page-shadow);
+    --fb-p-grain-opacity: var(--fb-grain-opacity-clair);
+    --fb-p-grain-blend: var(--fb-grain-blend-clair);
+    --fb-p-mascot-opacity: var(--fb-mascot-opacity-clair);
+    --fb-p-mascot-filter: var(--fb-mascot-filter-clair);
+    --fb-p-pill-blue-bg: var(--fb-pill-blue-bg);
+    --fb-p-pill-blue-fg: var(--fb-pill-blue-fg);
+    --fb-p-pill-blue-dot: var(--fb-pill-blue-dot);
+    --fb-p-pill-coral-bg: var(--fb-pill-coral-bg);
+    --fb-p-pill-coral-fg: var(--fb-pill-coral-fg);
+    --fb-p-pill-coral-dot: var(--fb-pill-coral-dot);
+    --fb-p-pill-red-bg: var(--fb-pill-red-bg);
+    --fb-p-pill-red-fg: var(--fb-pill-red-fg);
+    --fb-p-pill-red-dot: var(--fb-pill-red-dot);
+    --fb-p-pill-yellow-bg: var(--fb-pill-yellow-bg);
+    --fb-p-pill-yellow-fg: var(--fb-pill-yellow-fg);
+    --fb-p-pill-yellow-dot: var(--fb-pill-yellow-dot);
+    --fb-p-pill-violet-bg: var(--fb-pill-violet-bg);
+    --fb-p-pill-violet-fg: var(--fb-pill-violet-fg);
+    --fb-p-pill-violet-dot: var(--fb-pill-violet-dot);
+    --fb-p-pill-neutral-bg: var(--fb-pill-neutral-bg);
+    --fb-p-pill-neutral-fg: var(--fb-pill-neutral-fg);
+    --fb-p-pill-neutral-dot: var(--fb-pill-neutral-dot);
+}
+
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-sombre {
+    --fb-p-card: var(--fb-cat-cream-bg-d);
+    --fb-p-ink: var(--fb-cat-cream-ink-d);
+    --fb-p-muted: var(--fb-cat-cream-muted-d);
+    --fb-p-inner: var(--fb-cat-cream-inner-d);
+    --fb-p-inner-ink: var(--fb-cat-cream-ink-d);
+    --fb-p-rule: var(--fb-cat-cream-inner-d);
+    --fb-p-shadow-color: var(--fb-c-night-bg-deep);
+    --fb-p-grain-opacity: var(--fb-grain-opacity-sombre);
+    --fb-p-grain-blend: var(--fb-grain-blend-sombre);
+    --fb-p-mascot-opacity: var(--fb-mascot-opacity-sombre);
+    --fb-p-mascot-filter: var(--fb-mascot-filter-sombre);
+    --fb-p-pill-blue-bg: var(--fb-pill-blue-bg-d);
+    --fb-p-pill-blue-fg: var(--fb-pill-blue-fg-d);
+    --fb-p-pill-blue-dot: var(--fb-pill-blue-dot-d);
+    --fb-p-pill-coral-bg: var(--fb-pill-coral-bg-d);
+    --fb-p-pill-coral-fg: var(--fb-pill-coral-fg-d);
+    --fb-p-pill-coral-dot: var(--fb-pill-coral-dot-d);
+    --fb-p-pill-red-bg: var(--fb-pill-red-bg-d);
+    --fb-p-pill-red-fg: var(--fb-pill-red-fg-d);
+    --fb-p-pill-red-dot: var(--fb-pill-red-dot-d);
+    --fb-p-pill-yellow-bg: var(--fb-pill-yellow-bg-d);
+    --fb-p-pill-yellow-fg: var(--fb-pill-yellow-fg-d);
+    --fb-p-pill-yellow-dot: var(--fb-pill-yellow-dot-d);
+    --fb-p-pill-violet-bg: var(--fb-pill-violet-bg-d);
+    --fb-p-pill-violet-fg: var(--fb-pill-violet-fg-d);
+    --fb-p-pill-violet-dot: var(--fb-pill-violet-dot-d);
+    --fb-p-pill-neutral-bg: var(--fb-pill-neutral-bg-d);
+    --fb-p-pill-neutral-fg: var(--fb-pill-neutral-fg-d);
+    --fb-p-pill-neutral-dot: var(--fb-pill-neutral-dot-d);
+}
+
+/* 3b. Accent de catégorie par défaut (sans data-fond) : le fond du widget
+   reçoit sa couleur de catégorie ; data-fond garde priorité via :not(). */
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-clair:not([data-fond])[data-widget-code="fabtrack_missions"],
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-clair:not([data-fond])[data-widget-code="timer"],
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-clair:not([data-fond])[data-widget-code="compteurs"] {
+    --fb-p-card: var(--fb-cat-ochre-bg);
+    --fb-p-ink: var(--fb-cat-ochre-ink);
+    --fb-p-muted: var(--fb-cat-ochre-muted);
+    --fb-p-inner: var(--fb-cat-ochre-inner);
+    --fb-p-inner-ink: var(--fb-cat-ochre-ink);
+    --fb-p-rule: var(--fb-cat-ochre-muted);
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-clair:not([data-fond])[data-widget-code="horloge"] {
+    --fb-p-card: var(--fb-cat-lav-bg);
+    --fb-p-ink: var(--fb-cat-lav-ink);
+    --fb-p-muted: var(--fb-cat-lav-muted);
+    --fb-p-inner: var(--fb-cat-lav-inner);
+    --fb-p-inner-ink: var(--fb-cat-lav-ink);
+    --fb-p-rule: var(--fb-cat-lav-muted);
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-clair:not([data-fond])[data-widget-code="fabtrack_dependances"] {
+    --fb-p-card: var(--fb-cat-brown-bg);
+    --fb-p-ink: var(--fb-cat-brown-ink);
+    --fb-p-muted: var(--fb-cat-brown-muted);
+    --fb-p-inner: var(--fb-cat-brown-inner);
+    --fb-p-inner-ink: var(--fb-cat-brown-ink);
+    --fb-p-rule: var(--fb-cat-brown-muted);
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-clair:not([data-fond])[data-widget-code="meteo"],
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-clair:not([data-fond])[data-widget-code="fabtrack_conso"] {
+    --fb-p-card: var(--fb-cat-blue-bg);
+    --fb-p-ink: var(--fb-cat-blue-ink);
+    --fb-p-muted: var(--fb-cat-blue-muted);
+    --fb-p-inner: var(--fb-cat-blue-inner);
+    --fb-p-inner-ink: var(--fb-cat-blue-ink);
+    --fb-p-rule: var(--fb-cat-blue-muted);
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-clair:not([data-fond])[data-widget-code="fabtrack_stats"],
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-clair:not([data-fond])[data-widget-code="fabtrack_machines"] {
+    --fb-p-card: var(--fb-cat-green-bg);
+    --fb-p-ink: var(--fb-cat-green-ink);
+    --fb-p-muted: var(--fb-cat-green-muted);
+    --fb-p-inner: var(--fb-cat-green-inner);
+    --fb-p-inner-ink: var(--fb-cat-green-ink);
+    --fb-p-rule: var(--fb-cat-green-muted);
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-clair:not([data-fond])[data-widget-code="fabtrack_depassements"] {
+    --fb-p-card: var(--fb-cat-coral-bg);
+    --fb-p-ink: var(--fb-cat-coral-ink);
+    --fb-p-muted: var(--fb-cat-coral-muted);
+    --fb-p-inner: var(--fb-cat-coral-inner);
+    --fb-p-inner-ink: var(--fb-cat-coral-ink);
+    --fb-p-rule: var(--fb-cat-coral-muted);
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-clair:not([data-fond])[data-widget-code="imprimantes"] {
+    --fb-p-card: var(--fb-cat-orange-bg);
+    --fb-p-ink: var(--fb-cat-orange-ink);
+    --fb-p-muted: var(--fb-cat-orange-muted);
+    --fb-p-inner: var(--fb-cat-orange-inner);
+    --fb-p-inner-ink: var(--fb-cat-orange-ink);
+    --fb-p-rule: var(--fb-cat-orange-muted);
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-clair:not([data-fond])[data-widget-code="activites"] {
+    --fb-p-card: var(--fb-cat-rose-bg);
+    --fb-p-ink: var(--fb-cat-rose-ink);
+    --fb-p-muted: var(--fb-cat-rose-muted);
+    --fb-p-inner: var(--fb-cat-rose-inner);
+    --fb-p-inner-ink: var(--fb-cat-rose-ink);
+    --fb-p-rule: var(--fb-cat-rose-muted);
+}
+
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-sombre:not([data-fond])[data-widget-code="fabtrack_missions"],
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-sombre:not([data-fond])[data-widget-code="timer"],
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-sombre:not([data-fond])[data-widget-code="compteurs"] {
+    --fb-p-card: var(--fb-cat-ochre-bg-d);
+    --fb-p-ink: var(--fb-cat-ochre-ink-d);
+    --fb-p-muted: var(--fb-cat-ochre-muted-d);
+    --fb-p-inner: var(--fb-cat-ochre-inner-d);
+    --fb-p-inner-ink: var(--fb-cat-ochre-ink-d);
+    --fb-p-rule: var(--fb-cat-ochre-muted-d);
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-sombre:not([data-fond])[data-widget-code="horloge"] {
+    --fb-p-card: var(--fb-cat-lav-bg-d);
+    --fb-p-ink: var(--fb-cat-lav-ink-d);
+    --fb-p-muted: var(--fb-cat-lav-muted-d);
+    --fb-p-inner: var(--fb-cat-lav-inner-d);
+    --fb-p-inner-ink: var(--fb-cat-lav-ink-d);
+    --fb-p-rule: var(--fb-cat-lav-muted-d);
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-sombre:not([data-fond])[data-widget-code="fabtrack_dependances"] {
+    --fb-p-card: var(--fb-cat-brown-bg-d);
+    --fb-p-ink: var(--fb-cat-brown-ink-d);
+    --fb-p-muted: var(--fb-cat-brown-muted-d);
+    --fb-p-inner: var(--fb-cat-brown-inner-d);
+    --fb-p-inner-ink: var(--fb-cat-brown-ink-d);
+    --fb-p-rule: var(--fb-cat-brown-muted-d);
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-sombre:not([data-fond])[data-widget-code="meteo"],
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-sombre:not([data-fond])[data-widget-code="fabtrack_conso"] {
+    --fb-p-card: var(--fb-cat-blue-bg-d);
+    --fb-p-ink: var(--fb-cat-blue-ink-d);
+    --fb-p-muted: var(--fb-cat-blue-muted-d);
+    --fb-p-inner: var(--fb-cat-blue-inner-d);
+    --fb-p-inner-ink: var(--fb-cat-blue-ink-d);
+    --fb-p-rule: var(--fb-cat-blue-muted-d);
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-sombre:not([data-fond])[data-widget-code="fabtrack_stats"],
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-sombre:not([data-fond])[data-widget-code="fabtrack_machines"] {
+    --fb-p-card: var(--fb-cat-green-bg-d);
+    --fb-p-ink: var(--fb-cat-green-ink-d);
+    --fb-p-muted: var(--fb-cat-green-muted-d);
+    --fb-p-inner: var(--fb-cat-green-inner-d);
+    --fb-p-inner-ink: var(--fb-cat-green-ink-d);
+    --fb-p-rule: var(--fb-cat-green-muted-d);
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-sombre:not([data-fond])[data-widget-code="fabtrack_depassements"] {
+    --fb-p-card: var(--fb-cat-coral-bg-d);
+    --fb-p-ink: var(--fb-cat-coral-ink-d);
+    --fb-p-muted: var(--fb-cat-coral-muted-d);
+    --fb-p-inner: var(--fb-cat-coral-inner-d);
+    --fb-p-inner-ink: var(--fb-cat-coral-ink-d);
+    --fb-p-rule: var(--fb-cat-coral-muted-d);
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-sombre:not([data-fond])[data-widget-code="imprimantes"] {
+    --fb-p-card: var(--fb-cat-orange-bg-d);
+    --fb-p-ink: var(--fb-cat-orange-ink-d);
+    --fb-p-muted: var(--fb-cat-orange-muted-d);
+    --fb-p-inner: var(--fb-cat-orange-inner-d);
+    --fb-p-inner-ink: var(--fb-cat-orange-ink-d);
+    --fb-p-rule: var(--fb-cat-orange-muted-d);
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget.fs-widget-theme-sombre:not([data-fond])[data-widget-code="activites"] {
+    --fb-p-card: var(--fb-cat-rose-bg-d);
+    --fb-p-ink: var(--fb-cat-rose-ink-d);
+    --fb-p-muted: var(--fb-cat-rose-muted-d);
+    --fb-p-inner: var(--fb-cat-rose-inner-d);
+    --fb-p-inner-ink: var(--fb-cat-rose-ink-d);
+    --fb-p-rule: var(--fb-cat-rose-muted-d);
+}
+
+/* 3b bis. Accent de catégorie choisi dans les réglages (data-fond) : la
+   palette dérivée de refonte-palettes.css devient le rôle Pundus du widget.
+   Le fond et les panneaux gardent les contrastes vérifiés de la palette. */
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget[data-fond][class*="fs-widget-theme-"] {
+    --fb-p-card: var(--fb-panneau);
+    --fb-p-inner: var(--fb-tuile);
+    --fb-p-ink: var(--fb-encre);
+    --fb-p-muted: var(--fb-attenue);
+    --fb-p-inner-ink: var(--fb-encre);
+    --fb-p-rule: var(--fb-trait);
+    --fb-p-shadow-color: var(--fb-ombre);
+    --fs-w-surface: var(--fb-panneau);
+    --fs-w-bg: var(--fb-tuile);
+    --fs-w-card: var(--fb-tuile);
+    --fs-w-text: var(--fb-encre);
+    --fs-w-muted: var(--fb-attenue);
+    --fs-w-border: var(--fb-trait);
+    --fs-w-border-strong: var(--fb-encre);
+    --fs-w-accent: var(--fb-encre);
+}
+
+/* 3c. Tailles de widget : dense (tuile), confortable (large), grand (plein),
+   murale. La taille ne change que ces variables, jamais les composants. */
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget[data-taille="tuile"] {
+    --fb-w-pad: calc(var(--fb-space-1) * 3);
+    --fb-w-gap: calc(var(--fb-space-1) * 1.5);
+    --fb-w-header-h: calc(var(--fb-space-8) + var(--fb-space-1));
+    --fb-w-header-mb: calc(var(--fb-space-1) * 2);
+    --fb-w-picto: calc(var(--fb-space-6) - var(--fb-space-1));
+    --fb-w-picto-size: var(--fb-size-4);
+    --fb-w-title-size: min(var(--fb-size-6), 9cqw);
+    --fb-w-badge-size: min(var(--fb-size-2), 4.6cqw);
+    --fb-w-body-size: min(var(--fb-size-4), 5.5cqw);
+    --fb-w-meta-size: min(var(--fb-size-3), 4.6cqw);
+    --fb-w-number-size: min(var(--fb-size-11), 20cqw, 42cqh);
+    --fb-w-detail-title-size: min(var(--fb-size-6), 8cqw);
+    --fb-w-row-pad: calc(var(--fb-space-1) * 2);
+    --fb-w-radius: var(--fb-radius-c);
+    --fb-w-border: var(--fb-stroke-3);
+    --fb-w-shadow: calc(var(--fb-shadow-step) * 2) calc(var(--fb-shadow-step) * 2) var(--fb-space-0) var(--fb-p-shadow-color);
+    --fb-w-row-shadow: var(--fb-stroke-1) var(--fb-stroke-1) var(--fb-space-0) var(--fb-p-shadow-color);
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget[data-taille="large"] {
+    --fb-w-pad: calc(var(--fb-space-1) * 5);
+    --fb-w-gap: calc(var(--fb-space-1) * 2.5);
+    --fb-w-header-h: calc(var(--fb-space-9) + var(--fb-space-1));
+    --fb-w-header-mb: calc(var(--fb-space-1) * 3);
+    --fb-w-picto: var(--fb-space-7);
+    --fb-w-picto-size: var(--fb-size-5);
+    --fb-w-title-size: min(var(--fb-size-8), 7.5cqw);
+    --fb-w-badge-size: min(var(--fb-size-3), 4cqw);
+    --fb-w-body-size: min(var(--fb-size-5), 4.5cqw);
+    --fb-w-meta-size: min(var(--fb-size-4), 3.8cqw);
+    --fb-w-number-size: min(var(--fb-size-12), 20cqw, 46cqh);
+    --fb-w-detail-title-size: min(var(--fb-size-8), 7cqw);
+    --fb-w-row-pad: calc(var(--fb-space-1) * 2.5);
+    --fb-w-radius: var(--fb-radius-d);
+    --fb-w-border: var(--fb-stroke-4);
+    --fb-w-shadow: calc(var(--fb-shadow-step) * 3) calc(var(--fb-shadow-step) * 3) var(--fb-space-0) var(--fb-p-shadow-color);
+    --fb-w-row-shadow: var(--fb-space-1) var(--fb-space-1) var(--fb-space-0) var(--fb-p-shadow-color);
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget[data-taille="plein"] {
+    --fb-w-pad: calc(var(--fb-space-1) * 7);
+    --fb-w-gap: calc(var(--fb-space-1) * 3);
+    --fb-w-header-h: calc(var(--fb-space-9) + var(--fb-space-3));
+    --fb-w-header-mb: calc(var(--fb-space-1) * 3.5);
+    --fb-w-picto: var(--fb-space-8);
+    --fb-w-picto-size: var(--fb-size-6);
+    --fb-w-title-size: min(var(--fb-size-9), 7cqw);
+    --fb-w-badge-size: min(var(--fb-size-4), 3.5cqw);
+    --fb-w-body-size: min(var(--fb-size-6), 4cqw);
+    --fb-w-meta-size: min(var(--fb-size-5), 3.4cqw);
+    --fb-w-number-size: min(var(--fb-size-12), 20cqw, 46cqh);
+    --fb-w-detail-title-size: min(var(--fb-size-9), 6.4cqw);
+    --fb-w-row-pad: calc(var(--fb-space-1) * 3);
+    --fb-w-radius: var(--fb-radius-e);
+    --fb-w-border: var(--fb-stroke-4);
+    --fb-w-shadow: calc(var(--fb-shadow-step) * 4) calc(var(--fb-shadow-step) * 4) var(--fb-space-0) var(--fb-p-shadow-color);
+    --fb-w-row-shadow: var(--fb-space-1) var(--fb-space-1) var(--fb-space-0) var(--fb-p-shadow-color);
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget[data-taille="murale"],
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget[data-taille="plein"]:has(.widget-fabtrack-missions) {
+    --fb-w-pad: calc(var(--fb-space-1) * 8);
+    --fb-w-gap: calc(var(--fb-space-1) * 4);
+    --fb-w-header-h: calc(var(--fb-space-9) + var(--fb-space-8));
+    --fb-w-header-mb: calc(var(--fb-space-1) * 4);
+    --fb-w-picto: calc(var(--fb-space-9) - var(--fb-space-1));
+    --fb-w-picto-size: var(--fb-size-7);
+    --fb-w-title-size: min(var(--fb-size-10), 6.2cqw);
+    --fb-w-badge-size: min(var(--fb-size-5), 3cqw);
+    --fb-w-body-size: min(var(--fb-size-6), 3.4cqw);
+    --fb-w-meta-size: min(var(--fb-size-5), 3cqw);
+    --fb-w-number-size: min(var(--fb-size-12), 14cqw, 36cqh);
+    --fb-w-detail-title-size: min(var(--fb-size-9), 5.6cqw);
+    --fb-w-row-pad: calc(var(--fb-space-1) * 4);
+    --fb-w-radius: var(--fb-radius-f);
+    --fb-w-border: var(--fb-stroke-5);
+    --fb-w-shadow: calc(var(--fb-shadow-step) * 5) calc(var(--fb-shadow-step) * 5) var(--fb-space-0) var(--fb-p-shadow-color);
+    --fb-w-row-shadow: var(--fb-space-1) var(--fb-space-1) var(--fb-space-0) var(--fb-p-shadow-color);
+}
+
+/* 3d. Alias des jetons historiques des widgets (--fs-w-*) sur les rôles
+   Pundus : un widget garde son contrat sans couleur en dur. */
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget[class*="fs-widget-theme-"] {
+    --fs-w-surface: var(--fb-p-card);
+    --fs-w-bg: var(--fb-p-inner);
+    --fs-w-card: var(--fb-p-inner);
+    --fs-w-hover: var(--fb-p-inner);
+    --fs-w-text: var(--fb-p-ink);
+    --fs-w-muted: var(--fb-p-muted);
+    --fs-w-border: var(--fb-p-rule);
+    --fs-w-border-strong: var(--fb-p-ink);
+    --fs-w-accent: var(--fb-p-ink);
+    --fs-w-pill-blue-bg: var(--fb-p-pill-blue-bg);
+    --fs-w-pill-blue-fg: var(--fb-p-pill-blue-fg);
+    --fs-w-pill-blue-dot: var(--fb-p-pill-blue-dot);
+    --fs-w-pill-violet-bg: var(--fb-p-pill-violet-bg);
+    --fs-w-pill-violet-fg: var(--fb-p-pill-violet-fg);
+    --fs-w-pill-violet-dot: var(--fb-p-pill-violet-dot);
+    --fs-w-pill-coral-bg: var(--fb-p-pill-coral-bg);
+    --fs-w-pill-coral-fg: var(--fb-p-pill-coral-fg);
+    --fs-w-pill-coral-dot: var(--fb-p-pill-coral-dot);
+    --fs-w-pill-yellow-bg: var(--fb-p-pill-yellow-bg);
+    --fs-w-pill-yellow-fg: var(--fb-p-pill-yellow-fg);
+    --fs-w-pill-yellow-dot: var(--fb-p-pill-yellow-dot);
+    --fs-w-pill-neutre-bg: var(--fb-p-pill-neutral-bg);
+    --fs-w-pill-neutre-fg: var(--fb-p-pill-neutral-fg);
+    --fs-w-pill-neutre-dot: var(--fb-p-pill-neutral-dot);
+    --fs-w-pill-red-bg: var(--fb-p-pill-red-bg);
+    --fs-w-pill-red-fg: var(--fb-p-pill-red-fg);
+    --fs-w-pill-red-dot: var(--fb-p-pill-red-dot);
+    --fs-w-pill-red-ring: var(--fb-p-pill-red-dot);
+    --fs-w-blue-bg: var(--fb-p-pill-blue-bg);
+    --fs-w-blue-strong: var(--fb-p-pill-blue-fg);
+    --fs-w-violet-bg: var(--fb-p-pill-violet-bg);
+    --fs-w-violet-strong: var(--fb-p-pill-violet-fg);
+    --fs-w-coral-bg: var(--fb-p-pill-coral-bg);
+    --fs-w-coral-strong: var(--fb-p-pill-coral-fg);
+    --fs-w-yellow-bg: var(--fb-p-pill-yellow-bg);
+    --fs-w-yellow-strong: var(--fb-p-pill-yellow-fg);
+    --fs-w-danger-strong: var(--fb-p-pill-red-fg);
+    --fs-w-pin-bg: var(--fb-p-pill-yellow-bg);
+    --fs-w-pin-fg: var(--fb-p-pill-yellow-fg);
+    --fs-w-pin-border: var(--fb-p-ink);
+    --fs-w-avatar-bg: var(--fb-p-inner);
+    --fs-w-avatar-fg: var(--fb-p-ink);
+}

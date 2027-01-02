@@ -70,7 +70,7 @@ class CoherenceReglagesTest(unittest.TestCase):
             '.dashboard-widget[class*="widget-scale-"] .widget-horloge .horloge-info {',
             '.dashboard-widget[class*="widget-scale-"] .widget-timer .timer-sep {',
             '.dashboard-widget[class*="widget-scale-"] .widget-timer .timer-termine {',
-            '.dashboard-widget[class*="widget-scale-"] .widget-timer .timer-target-date { font-size: calc(14px * var(--ws, 1)); }',
+            '.dashboard-widget[class*="widget-scale-"] .widget-timer .timer-target-date { font-size: calc(var(--fb-brut-px-14) * var(--ws, 1)); }',
             '.dashboard-widget[class*="widget-scale-"] .widget-meteo .meteo-description {',
             '.dashboard-widget[class*="widget-scale-"][data-taille="large"] .widget-meteo .meteo-icon,',
             '.dashboard-widget[class*="widget-scale-"] .widget-fabtrack-dependances .dep-titre-pundus {',

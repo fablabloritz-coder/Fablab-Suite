@@ -62,38 +62,43 @@ class RefonteRessourcesTest(unittest.TestCase):
         cls.slides_js = SLIDES_JS.read_text(encoding='utf-8')
         cls.dashboard_js = DASHBOARD_JS.read_text(encoding='utf-8')
 
-    def test_un_seul_skin_charge_en_dernier(self):
-        self.assertIn('css/refonte.css', self.dashboard)
-        self.assertIn('css/refonte.css', self.slides)
-        for ancien in ('pundus.css', 'pundus-animations.css', 'pundus-missions.css', 'verre-halo.css'):
-            self.assertNotIn(ancien, self.dashboard, ancien)
-            self.assertNotIn(ancien, self.slides, ancien)
+    def test_skins_chargees_dans_l_ordre(self):
+        # Refonte 3.51.0 : Classique reste la base refonte.css, le skin Pundus
+        # ajoute ses jetons puis ses composants par-dessus, chargés en dernier.
+        for page in (self.dashboard, self.slides):
+            self.assertIn('css/refonte.css', page)
+            self.assertIn('css/fabboard-tokens.css', page)
+            self.assertIn('css/pundus.css', page)
+            self.assertLess(page.index('css/widgets-theme.css'), page.index('css/refonte.css'))
+            self.assertLess(page.index('css/refonte.css'), page.index('css/fabboard-tokens.css'))
+            self.assertLess(page.index('css/fabboard-tokens.css'), page.index('css/pundus.css'))
+        for ancien in ('pundus-animations.css', 'pundus-missions.css', 'verre-halo.css'):
             self.assertFalse((APP / 'static' / 'css' / ancien).exists(), ancien)
-        self.assertLess(self.dashboard.index('css/widgets-theme.css'), self.dashboard.index('css/refonte.css'))
         self.assertNotIn('pundus-animations.js', self.dashboard)
-        self.assertNotIn('class="pundus', self.dashboard)
-        # Plus de sélecteur de variante de skin dans les réglages.
+        # Le sélecteur de skin est rétabli dans les réglages (Pundus / Classique).
         parametres = (APP / 'templates' / 'parametres.html').read_text(encoding='utf-8')
-        self.assertNotIn('param-style', parametres)
+        self.assertIn('id="param-skin"', parametres)
+        self.assertIn('value="classique"', parametres)
+        self.assertIn('value="pundus"', parametres)
 
     def test_carte_squelette(self):
         self.assertIn('--fb-entete-h: 40px;', self.css)
         for extrait in (
             '.fb-entete {', '.fb-picto {', '.fb-titre {', '.fb-badge {',
             '.fb-corps {', '.fb-pied {', '.fb-pastille {',
-            'border: 3px solid var(--fb-encre);',
-            'border-radius: 18px 14px 22px 12px / 14px 20px 12px 18px;',
-            'box-shadow: 5px 5px 0 var(--fb-ombre);',
+            'border: var(--fb-brut-px-3) solid var(--fb-encre);',
+            'border-radius: var(--fb-brut-px-18) var(--fb-brut-px-14) var(--fb-brut-px-22) var(--fb-brut-px-12) / var(--fb-brut-px-14) var(--fb-brut-px-20) var(--fb-brut-px-12) var(--fb-brut-px-18);',
+            'box-shadow: var(--fb-brut-px-5) var(--fb-brut-px-5) 0 var(--fb-ombre);',
             'fb-grain.png',
-            'font-size: min(64px, 22cqw, 46cqh);',
-            'font-size: min(96px, 22cqw, 46cqh);',
+            'font-size: min(var(--fb-brut-px-64), 22cqw, 46cqh);',
+            'font-size: min(var(--fb-brut-px-96), 22cqw, 46cqh);',
             '@import url(\'./refonte-palettes.css\');',
         ):
             self.assertIn(extrait, self.css, extrait)
         entete = self.css.split('.fb-entete {', 1)[1].split('}', 1)[0]
         self.assertIn('height: var(--fb-entete-h);', entete)
         self.assertIn('background: var(--fb-entete);', entete)
-        self.assertIn('border: 2px solid var(--fb-encre);', entete)
+        self.assertIn('border: var(--fb-brut-px-2) solid var(--fb-encre);', entete)
         picto = self.css.split('.fb-picto {', 1)[1].split('}', 1)[0]
         self.assertIn('background: var(--fb-picto-fond);', picto)
         self.assertIn('color: var(--fb-picto-encre);', picto)
@@ -101,9 +106,9 @@ class RefonteRessourcesTest(unittest.TestCase):
         self.assertIn('text-transform: uppercase;', titre)
         self.assertIn('font-family: var(--fb-police-titre);', titre)
         self.assertIn('color: var(--fb-entete-encre);', titre)
-        self.assertIn('21px', titre)
+        self.assertIn('font-size: var(--fb-brut-px-21);', titre)
         pied = self.css.split('.fb-pied {', 1)[1].split('}', 1)[0]
-        self.assertIn('12px', pied)
+        self.assertIn('font-size: var(--fb-brut-px-12);', pied)
 
     def test_polices_embarquees_sans_cdn(self):
         fonts_css = (FONTS / 'fonts.css').read_text(encoding='utf-8')
@@ -325,7 +330,7 @@ class RefonteRegressionsTest(unittest.TestCase):
         # écrase, et la danger-strong sombre reste claire sur son panneau.
         palettes = PALETTES.read_text(encoding='utf-8')
         self.assertNotIn('--fs-w-pill-red-bg', palettes)
-        self.assertIn('--fs-w-danger-strong: #ff9a94;', self.css)
+        self.assertIn('--fs-w-danger-strong: var(--fb-brut-c-ff9a94);', self.css)
         self.assertIn('body.dashboard-tv .dashboard-widget .widget-fabtrack-dependances .dep-pill-etat.statut-a_faire', self.css)
         self.assertIn('body.dashboard-tv .dashboard-widget .widget-fabtrack-dependances .dep-badge.ech-late', self.css)
 
@@ -383,8 +388,8 @@ class AmeStableTest(unittest.TestCase):
         # Six variantes fixes, jamais de forme dessinée à main levée.
         for indice in ('6n+2', '6n+3', '6n+4', '6n+5', '6n+6'):
             self.assertIn(f'.dashboard-grid > .dashboard-widget:nth-child({indice}) > .widget', self.css)
-        self.assertRegex(self.css, r'border-radius:\s*18px 14px 22px 12px / 14px 20px 12px 18px;')
-        self.assertIn('border: 3px solid var(--fb-encre);', self.css)
+        self.assertRegex(self.css, r'border-radius:\s*var\(--fb-brut-px-18\) var\(--fb-brut-px-14\) var\(--fb-brut-px-22\) var\(--fb-brut-px-12\) / var\(--fb-brut-px-14\) var\(--fb-brut-px-20\) var\(--fb-brut-px-12\) var\(--fb-brut-px-18\);')
+        self.assertIn('border: var(--fb-brut-px-3) solid var(--fb-encre);', self.css)
         self.assertNotIn('url(\'../img/pundus', self.css)
 
     def test_grain_de_papier_et_panneaux_interieurs_clairs(self):

@@ -1,0 +1,340 @@
+"""Contrats du skin Pundus FabBoard 3.51.0.
+
+Variables à trois niveaux (thème global, skin, widget), thèmes clair et sombre
+sur les mêmes jetons, tailles tuile/large/plein/murale, accents de catégorie,
+skin Classique toujours sélectionnable et isolé, contrastes WCAG AA calculés
+sur les jetons réels, aucune valeur couleur en dur dans les composants Pundus.
+"""
+import json
+import os
+import re
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+APP = Path(__file__).resolve().parents[1]
+if str(APP) not in sys.path:
+    sys.path.insert(0, str(APP))
+import models  # noqa: E402
+
+TOKENS = APP / 'static' / 'css' / 'fabboard-tokens.css'
+PUNDUS = APP / 'static' / 'css' / 'pundus.css'
+REFONTE = APP / 'static' / 'css' / 'refonte.css'
+DASHBOARD_HTML = APP / 'templates' / 'dashboard.html'
+SLIDES_HTML = APP / 'templates' / 'slides.html'
+PARAMETRES_HTML = APP / 'templates' / 'parametres.html'
+DASHBOARD_JS = APP / 'static' / 'js' / 'dashboard.js'
+PARAMETRES_JS = APP / 'static' / 'js' / 'parametres.js'
+API = APP / 'routes' / 'api_dashboard.py'
+MODELS = APP / 'models.py'
+VERSION = APP / 'routes' / '__init__.py'
+NOTES = APP / 'static' / 'release-notes.json'
+
+CATEGORIES = ('cream', 'ochre', 'lav', 'brown', 'blue', 'green', 'coral', 'orange', 'rose', 'slate')
+TAILLES = ('tuile', 'large', 'plein', 'murale')
+
+
+def luminance(hexa):
+    hexa = hexa.lstrip('#')
+    canaux = [int(hexa[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    lin = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in canaux]
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+
+def contraste(a, b):
+    la, lb = sorted((luminance(a), luminance(b)), reverse=True)
+    return (la + 0.05) / (lb + 0.05)
+
+
+def variables(css):
+    return dict(re.findall(r'(--fb-[a-z0-9-]+):\s*([^;]+);', css))
+
+
+class PundusTokensTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tokens = TOKENS.read_text(encoding='utf-8')
+        cls.pundus = PUNDUS.read_text(encoding='utf-8')
+        cls.refonte = REFONTE.read_text(encoding='utf-8')
+        cls.vars = variables(cls.tokens)
+
+    def test_feuilles_chargees_dans_l_ordre(self):
+        for page in (DASHBOARD_HTML.read_text(encoding='utf-8'),
+                     SLIDES_HTML.read_text(encoding='utf-8')):
+            self.assertLess(page.index('css/refonte.css'), page.index('css/fabboard-tokens.css'))
+            self.assertLess(page.index('css/fabboard-tokens.css'), page.index('css/pundus.css'))
+            self.assertIn("css/fabboard-tokens.css') }}?v={{ app_version }}", page)
+            self.assertIn("css/pundus.css') }}?v={{ app_version }}", page)
+
+    def test_trois_niveaux_de_variables(self):
+        # Niveau 1 (global/thème), niveau 2 (app/skin), niveau 3 (widget).
+        for marqueur in (
+            'NIVEAU GLOBAL / THÈME',
+            'NIVEAU APP / SKIN',
+            'NIVEAU WIDGET',
+            ':root {',
+            'body.dashboard-tv[data-fb-skin="pundus"] {',
+            '.dashboard-widget[data-taille="tuile"]',
+            '.dashboard-widget[data-taille="large"]',
+            '.dashboard-widget[data-taille="plein"]',
+            '.dashboard-widget[data-taille="murale"]',
+            '.dashboard-widget[data-fond]',
+            '.dashboard-widget.fs-widget-theme-clair',
+            '.dashboard-widget.fs-widget-theme-sombre',
+        ):
+            self.assertIn(marqueur, self.tokens, marqueur)
+
+    def test_variables_visuelles_couleurs_typo_traits_rayons_espacements_ombres_z_durees_grain(self):
+        attendus = (
+            '--fb-space-1', '--fb-space-4', '--fb-stroke-3', '--fb-stroke-4',
+            '--fb-radius-a', '--fb-radius-ribbon', '--fb-radius-badge',
+            '--fb-shadow-card-clair', '--fb-shadow-card-sombre',
+            '--fb-size-6', '--fb-size-12', '--fb-font-display',
+            '--fb-font-title', '--fb-font-body', '--fb-dur-fast',
+            '--fb-dur-base', '--fb-dur-slide', '--fb-dur-progress',
+            '--fb-z-grain', '--fb-z-content', '--fb-z-ribbon', '--fb-z-top',
+            '--fb-grain-image', '--fb-grain-size', '--fb-grain-opacity-clair',
+            '--fb-grain-opacity-sombre', '--fb-mascot-image',
+            '--fb-mascot-opacity-clair', '--fb-mascot-opacity-sombre',
+            '--fb-skin-page-bg', '--fb-skin-ribbon-bg', '--fb-skin-badge-bg',
+            '--fb-skin-font-title', '--fb-skin-font-number',
+        )
+        for jeton in attendus:
+            self.assertIn(jeton, self.vars, jeton)
+
+    def test_deux_themes_complets_sur_les_memes_variables(self):
+        for cat in CATEGORIES:
+            for suffixe in ('', '-d'):
+                for role in ('bg', 'ink', 'muted', 'inner'):
+                    jeton = f'--fb-cat-{cat}-{role}{suffixe}'
+                    self.assertRegex(self.vars.get(jeton, ''), r'^#[0-9a-fA-F]{6}$', jeton)
+        # Le thème du widget bascule les rôles sémantiques vers la rampe sombre.
+        sombre = self.tokens.split('.dashboard-widget.fs-widget-theme-sombre {', 1)[1].split('}', 1)[0]
+        self.assertIn('--fb-p-card: var(--fb-cat-cream-bg-d);', sombre)
+        self.assertIn('--fb-p-grain-opacity: var(--fb-grain-opacity-sombre);', sombre)
+        self.assertIn('--fb-p-mascot-opacity: var(--fb-mascot-opacity-sombre);', sombre)
+        self.assertIn('[data-fb-theme="sombre"]', self.tokens)
+
+    def test_contrastes_des_categories_et_de_leurs_panneaux(self):
+        for cat in CATEGORIES:
+            for suffixe, mode in (('', 'clair'), ('-d', 'sombre')):
+                fond = self.vars[f'--fb-cat-{cat}-bg{suffixe}']
+                encre = self.vars[f'--fb-cat-{cat}-ink{suffixe}']
+                attenue = self.vars[f'--fb-cat-{cat}-muted{suffixe}']
+                panneau = self.vars[f'--fb-cat-{cat}-inner{suffixe}']
+                for texte, nom in ((encre, 'encre'), (attenue, 'atténué')):
+                    self.assertGreaterEqual(contraste(texte, fond), 4.5, f'{cat} {mode} {nom}/fond')
+                    self.assertGreaterEqual(contraste(texte, panneau), 4.5, f'{cat} {mode} {nom}/panneau')
+        ruban = self.vars['--fb-c-ribbon']
+        encre_ruban = self.vars['--fb-c-ribbon-ink']
+        self.assertGreaterEqual(contraste(encre_ruban, ruban), 4.5)
+        self.assertGreaterEqual(contraste(self.vars['--fb-c-badge-ink'], self.vars['--fb-c-badge']), 4.5)
+
+    def test_accents_par_categorie_et_data_fond(self):
+        for code in ('fabtrack_missions', 'horloge', 'fabtrack_dependances',
+                     'meteo', 'fabtrack_stats', 'fabtrack_depassements',
+                     'imprimantes', 'activites', 'timer', 'compteurs'):
+            self.assertIn(f'[data-widget-code="{code}"]', self.tokens, code)
+        self.assertIn(':not([data-fond])', self.tokens)
+        bloc = self.tokens.split('.dashboard-widget[data-fond]', 1)[1].split('}', 1)[0]
+        for jeton in ('--fb-p-card: var(--fb-panneau);', '--fb-p-inner: var(--fb-tuile);',
+                      '--fb-p-ink: var(--fb-encre);', '--fb-p-muted: var(--fb-attenue);'):
+            self.assertIn(jeton, bloc)
+
+    def test_quatre_tailles_sans_conflit(self):
+        for taille in TAILLES:
+            self.assertIn(f'[data-taille="{taille}"]', self.tokens, taille)
+        # Chaque taille redéfinit les mêmes variables, jamais les composants.
+        for jeton in ('--fb-w-pad', '--fb-w-gap', '--fb-w-header-h',
+                      '--fb-w-title-size', '--fb-w-badge-size',
+                      '--fb-w-body-size', '--fb-w-meta-size',
+                      '--fb-w-number-size', '--fb-w-border', '--fb-w-shadow'):
+            self.assertGreaterEqual(self.tokens.count(jeton + ':'), 4, jeton)
+        js = DASHBOARD_JS.read_text(encoding='utf-8')
+        self.assertIn("taille = estMural ? 'murale'", js)
+        self.assertIn("dataset.layoutCode === 'mural_pundus'", js)
+
+    def test_pundus_aucune_couleur_en_dur_et_aucun_px_de_composant(self):
+        css = re.sub(r'/\*.*?\*/', '', self.pundus, flags=re.S)
+        self.assertNotRegex(css, r'#[0-9a-fA-F]{3,8}\b')
+        self.assertNotRegex(css, r'\brgba?\s*\(')
+        self.assertNotRegex(css, r'\bhsla?\s*\(')
+        # Les seuls px sont les seuils de requêtes de conteneur (non paramétrables).
+        hors_requetes = '\n'.join(l for l in css.splitlines() if '@container' not in l)
+        self.assertNotRegex(hors_requetes, r'\b\d+(?:\.\d+)?px\b')
+        self.assertIn('var(--fb-skin-ribbon-bg)', css)
+        self.assertIn('var(--fb-w-pad)', css)
+        self.assertIn('var(--fb-w-shadow)', css)
+        self.assertIn('var(--fb-p-grain-opacity)', css)
+
+    def test_widgets_et_classique_sans_valeur_brute_hors_jetons(self):
+        # Toute valeur visuelle des widgets et de refonte.css passe par un
+        # jeton ; seuls restent : définitions de jetons et seuils de requête.
+        widgets = sorted((APP / 'templates' / 'widgets').glob('*.html'))
+        for chemin in widgets:
+            texte = chemin.read_text(encoding='utf-8')
+            self.assertNotRegex(texte, r'#[0-9a-fA-F]{3,8}\b', chemin.name)
+            hors_requetes = '\n'.join(
+                l for l in texte.splitlines()
+                if '@container' not in l and '@media' not in l
+            )
+            self.assertNotRegex(hors_requetes, r'\b\d+(?:\.\d+)?px\b', chemin.name)
+        hors_jetons = '\n'.join(
+            l for l in self.refonte.splitlines()
+            if not re.match(r'^\s*--[a-z0-9-]+\s*:', l)
+            and '@container' not in l and '@media' not in l
+        )
+        self.assertNotRegex(hors_jetons, r'#[0-9a-fA-F]{3,8}\b')
+        self.assertNotRegex(hors_jetons, r'\b\d+(?:\.\d+)?px\b')
+        # La page pose le skin Pundus par défaut dès le HTML serveur.
+        base = (APP / 'templates' / 'base.html').read_text(encoding='utf-8')
+        self.assertIn('data-fb-skin="pundus"', base)
+        self.assertIn('data-fb-theme="clair"', base)
+
+    def test_pundus_isole_le_skin_classique(self):
+        # Toutes les règles de composants Pundus sont préfixées par le skin :
+        # avec data-fb-skin="classique", seule refonte.css s'applique.
+        for ligne in self.pundus.splitlines():
+            if ' {' not in ligne:
+                continue
+            selecteur = ligne.split('{', 1)[0].strip()
+            if selecteur.startswith('@'):
+                continue
+            self.assertTrue(selecteur.startswith('body.dashboard-tv[data-fb-skin="pundus"]'),
+                            selecteur)
+        self.assertNotIn('data-fb-skin', self.refonte)
+        js = DASHBOARD_JS.read_text(encoding='utf-8')
+        self.assertIn("document.body.dataset.fbSkin = skin;", js)
+        self.assertIn("theme.style === 'classique'", js)
+
+    def test_degradation_etroite_et_basse(self):
+        for extrait in (
+            '@container fb-carte (max-width: 420px)',
+            '@container fb-carte (max-height: 220px)',
+            'overflow: hidden !important;',
+            'min-width: 0;',
+            'text-overflow: ellipsis;',
+            'display: none !important;',
+        ):
+            self.assertIn(extrait, self.pundus, extrait)
+        # Le thème classique garde ses règles de dégradation d'origine.
+        self.assertIn('@container fb-carte (max-height: 220px)', self.refonte)
+
+    def test_polices_embarquees_et_grains_attendus(self):
+        fonts = (APP / 'static' / 'fonts' / 'fonts.css').read_text(encoding='utf-8')
+        for police in ('Luckiest Guy', 'Inter Tight', 'Inter'):
+            self.assertIn(police, fonts)
+        self.assertNotIn('http', fonts)
+        self.assertIn("'Luckiest Guy'", self.vars['--fb-font-display'])
+        self.assertIn("'Inter Tight'", self.vars['--fb-font-title'])
+        self.assertIn("'Inter'", self.vars['--fb-font-body'])
+        self.assertIn("url('../img/fb-grain.png')", self.vars['--fb-grain-image'])
+        self.assertIn("url('../img/pundus-mascotte.svg')", self.vars['--fb-mascot-image'])
+        self.assertTrue((APP / 'static' / 'img' / 'pundus-mascotte.svg').is_file())
+        self.assertEqual(self.vars['--fb-mascot-filter-clair'], 'none')
+        self.assertIn('invert(', self.vars['--fb-mascot-filter-sombre'])
+        self.assertIn('filter: var(--fb-p-mascot-filter);', self.pundus)
+
+
+class PundusReglagesTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.api = API.read_text(encoding='utf-8')
+        cls.models = MODELS.read_text(encoding='utf-8')
+        cls.parametres = PARAMETRES_HTML.read_text(encoding='utf-8')
+        cls.parametres_js = PARAMETRES_JS.read_text(encoding='utf-8')
+
+    def test_skin_selectionnable_et_api(self):
+        self.assertIn('id="param-skin"', self.parametres)
+        for valeur in ('pundus', 'classique'):
+            self.assertIn(f'value="{valeur}"', self.parametres)
+        self.assertIn('STYLES_THEME = {\'pundus\': \'pundus\', \'classique\': \'classique\'}', self.api)
+        self.assertIn("if cle_style == 'refonte':", self.api)
+        self.assertIn("cle_style = 'pundus'", self.api)
+        self.assertIn("data.get('skin', data.get('style'))", self.api)
+        self.assertIn('theme[\'skin\']', self.api)
+
+    def test_skin_charge_et_enregistre_dans_les_parametres(self):
+        self.assertIn("body: JSON.stringify({ mode: params.theme, skin: params.skin })", self.parametres_js)
+        self.assertIn("document.getElementById('param-skin')?.value || 'pundus'", self.parametres_js)
+        self.assertIn("skinSelect.value = (theme.style === 'classique'", self.parametres_js)
+
+    def test_migration_refonte_vers_pundus_sans_ecraser_classique(self):
+        self.assertIn("style = 'pundus' WHERE style IS NULL OR style = '' OR style = 'refonte'",
+                      self.models)
+        self.assertIn("style TEXT DEFAULT 'pundus'", self.models)
+        self.assertIn("VALUES (1, 'light', 'pundus'", self.models)
+
+    def test_rotation_et_groupes_missions_conserves(self):
+        missions = (APP / 'templates' / 'widgets' / 'fabtrack_missions.html').read_text(encoding='utf-8')
+        for attendu in ("Aujourd'hui", 'Cette semaine', 'Plus tard', 'rotation', 'defilement'):
+            self.assertIn(attendu, missions, attendu)
+
+
+class PundusMigrationApiTest(unittest.TestCase):
+    """Migration réelle (base temporaire) et PUT/GET /api/theme réels."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls._tmpdir = tempfile.mkdtemp(prefix='fabboard-pundus-')
+        cls._orig_db_path = getattr(models, 'DB_PATH', None)
+        models.DB_PATH = os.path.join(cls._tmpdir, 'fabboard.db')
+        models.init_db()
+        models.migrate_db()
+        with mock.patch('sync_worker.start_sync_worker', return_value=None), \
+             mock.patch('sync_worker.stop_sync_worker', return_value=None):
+            import app as app_module
+            from access_support import enable_auto_access
+            enable_auto_access(app_module.app)
+            app_module.app.config['TESTING'] = True
+            app_module._db_initialized = True
+        cls.client = app_module.app.test_client()
+        with cls.client.session_transaction() as session:
+            session['admin_logged_in'] = True
+            session['admin_username'] = 'admin'
+            session['admin_role'] = 'admin'
+
+    @classmethod
+    def tearDownClass(cls):
+        if cls._orig_db_path is not None:
+            models.DB_PATH = cls._orig_db_path
+        shutil.rmtree(cls._tmpdir, ignore_errors=True)
+
+    def setUp(self):
+        models.update_theme(style='pundus')
+
+    def test_migration_refonte_devient_pundus_et_classique_est_conserve(self):
+        models.update_theme(style='refonte')
+        models.migrate_db()
+        self.assertEqual(models.get_theme()['style'], 'pundus')
+        models.update_theme(style='classique')
+        models.migrate_db()
+        self.assertEqual(models.get_theme()['style'], 'classique')
+
+    def test_api_theme_skin_pundus_classique_et_alias_refonte(self):
+        reponse = self.client.put('/api/theme', json={'mode': 'light', 'skin': 'classique'})
+        self.assertEqual(reponse.status_code, 200)
+        donnees = reponse.get_json()['data']
+        self.assertEqual(donnees['skin'], 'classique')
+        self.assertEqual(donnees['style'], 'classique')
+        self.assertEqual(self.client.get('/api/theme').get_json()['data']['skin'], 'classique')
+        reponse = self.client.put('/api/theme', json={'style': 'refonte'})
+        self.assertEqual(reponse.status_code, 200)
+        self.assertEqual(reponse.get_json()['data']['skin'], 'pundus')
+        self.assertEqual(self.client.put('/api/theme', json={'skin': 'inconnu'}).status_code, 400)
+
+
+class PundusVersionTest(unittest.TestCase):
+    def test_version_notes_et_readme(self):
+        version = re.search(r'APP_VERSION\s*=\s*"([^"]+)"', VERSION.read_text(encoding='utf-8')).group(1)
+        notes = json.loads(NOTES.read_text(encoding='utf-8'))['history'][0]
+        self.assertEqual(version, notes['version'])
+        self.assertGreaterEqual(tuple(int(x) for x in version.split('.')), (3, 51, 0))
+        self.assertIn(version, (APP / 'README.md').read_text(encoding='utf-8'))
+
+
+if __name__ == '__main__':
+    unittest.main()

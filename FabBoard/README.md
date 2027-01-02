@@ -60,8 +60,10 @@ Les applications restent **indépendantes** — chacune peut tourner seule avec 
 | **Texte libre** | Texte HTML personnalisé |
 
 ### Personnalisation TV
-- **Un seul skin** (refonte 3.49.0) : la feuille `static/css/refonte.css`, chargée en dernier, porte la charte des widgets (papier #f3ecd7, encre #1f1e19, tuile #e8dfc5, trait #cdbf9d, jaune #f6c445, bleu #3cb5e4, vert #2db98c, rouge #ee5b57 ; bordure encre 2 px, coins 14 px, ombre dure 4 px 4 px, grain léger). Les variantes Pundus/Classique et Verre halo sont retirées.
-- **Polices embarquées** : Inter Tight (titres) et Inter (texte), fichiers woff2 locaux dans `static/fonts/` avec leurs licences OFL — aucun appel à Google Fonts. **Thème clair ou sombre par widget** (clair par défaut pour tout nouveau widget, sombre réglable widget par widget avec fond #1a1914, panneau #24221b, tuile #302d24, encre #f3ecd8).
+- **Deux skins sélectionnables** dans *Paramètres → Skin du tableau de bord* : **Pundus** (papier ochre, cartes crème, contours encre épais à coins imparfaits, en-têtes en ruban crème, badges colorés à pastille, gros titres manuscrits, grain de papier et mascotte en filigrane discret) et **Classique** (rendu stable de la refonte 3.49–3.50, `static/css/refonte.css`). Le skin Pundus ajoute `static/css/fabboard-tokens.css` (variables) puis `static/css/pundus.css` (composants), préfixé par `[data-fb-skin="pundus"]` : le skin Classique reste intact.
+- **Variables CSS à trois niveaux** : niveau global/thème (rampes clair et sombre, espacements, tailles de police, traits, rayons, ombres, durées, empilement, grain, mascotte), niveau skin (rôles papier, ruban, badge, ombre, page) et niveau widget (taille `tuile` / `large` / `plein` / `murale`, thème clair ou sombre du widget, accent de catégorie par `data-fond` ou par type de widget). `pundus.css` ne contient aucune couleur ni mesure de composant en dur.
+- **Thèmes clair et sombre complets** construits sur les mêmes variables, pour la page et pour chaque widget ; contrastes texte/fond et texte/panneau vérifiés ≥ 4,5:1 sur les dix catégories dans les deux thèmes.
+- **Polices embarquées** : Luckiest Guy, Inter Tight et Inter, fichiers woff2 locaux dans `static/fonts/` avec leurs licences — aucun appel à Google Fonts. **Thème clair ou sombre par widget** (clair par défaut pour tout nouveau widget, sombre réglable widget par widget).
 - **Échelle par widget** (0,50 à 4, pas de 0,05) — adapte la taille des textes et des composants de la carte, quelle que soit la taille de la tuile.
 - **Couleur de fond par widget** : Neutre (papier) ou l'un des dix accents — production (bleu #43b6e6), planning (ambre #f7c64a), parc (menthe #2cb98a), accueil (sarcelle #35c2b0), rouge (#ee5b57), rose (#ef86b0), violet (#a98bf2), orange (#f29a52), brun (#bf8a63), ardoise (#8ea2b8). Sur un fond accent, texte, icônes et filets passent à l'encre foncée dans un voile clair 35 % ; contrastes vérifiés ≥ 4,5:1 (WCAG AA).
 - **Réglages communs à tous les widgets** dans un ordre fixe : Intitulé, Couleur de fond, Affichage (Clair/Sombre), Échelle, Source de données (si le widget lit une appli), Rafraîchissement en secondes (0 = celui de la page).
@@ -708,6 +710,19 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.51.0 — 2027-01-02
+
+#### Skin Pundus et variables à trois niveaux
+
+- Refonte visuelle Pundus : papiers jaune ochre, cartes crème, contours noirs épais à coins arrondis imparfaits, en-têtes en ruban crème, badges colorés à pastille, gros titres manuscrits, grain de papier et mascotte en filigrane discret ; le skin Classique reste sélectionnable dans Paramètres et conserve exactement le rendu de la refonte 3.49–3.50.
+- Variables CSS à trois niveaux : thème global (rampes clair/sombre, espacements, tailles, traits, rayons, ombres, typographie, durées, empilement, grain, mascotte), skin Pundus (rôles papier/ruban/badge/ombre) et widget (taille tuile/large/plein/murale, thème clair/sombre et accent de catégorie par data-fond ou par widget) ; la feuille de composants Pundus ne contient aucune couleur ni mesure de composant en dur.
+- Deux thèmes complets construits sur les mêmes variables, contrastes texte/fond et texte/panneau vérifiés ≥ 4,5:1 sur les dix catégories dans les deux thèmes ; les dix accents de fond existants restent disponibles et pilotent le fond du widget.
+- Toutes les tailles tiennent : petite tuile, large, grand et murale (slide Mural Pundus) ; dégradation propre par requêtes de conteneur (badge et pied masqués, titre et chiffres bornés, hero et filtres Missions repliés) sans débordement mesuré.
+- Reprise complète conservée : 18 widgets, groupes de missions Aujourd'hui / Cette semaine / Plus tard, rotation automatique du détail 8 s et défilement, accent de catégorie, polices embarquées Luckiest Guy / Inter Tight / Inter, réglages FabBoard et API /api/theme (champ skin, alias refonte→pundus) ; le skin Pundus est posé dès le HTML serveur pour éviter tout flash Classique au démarrage.
+- Vérification : captures Playwright avant/après en mural et petite grille, thèmes clair et sombre, dans docs/captures/2027-01-02-fabboard-pundus-variables ; mesures de débordement nulles, aucune erreur console.
+
+---
+
 ### v3.50.0 — 2027-01-01
 
 #### Âme de la stable, palettes dérivées et Missions sans Service
@@ -793,7 +808,7 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 - Widget Missions (gabarit mural Pundus à deux panneaux) : la mission mise en avant, son rang et l'échéance du passage suivant sont conservés par widget ; un rafraîchissement des données, de la slide ou de la page reprend la rotation là où elle s'était arrêtée au lieu de revenir à la première mission, et le tour va au bout même si le rafraîchissement est plus court qu'un cycle complet.
 - Si une mission disparaît ou si l'ordre change, la rotation reprend proprement au rang courant (sans saut, sans blocage et sans recul avant la fin du tour) ; les missions chaudes en tête et les trois groupes Aujourd'hui / Cette semaine / Plus tard gardent le même tri et le même design.
-- Style Classique et missions chaudes : la page de défilement et la bannière active sont mémorisées de la même façon, et une page enregistrée hors limites est bornée à la dernière page au lieu de revenir à la première.
+- Style Classique et missions chaudes : la page de défilement, la bannière active et l'échéance du passage suivant sont mémorisées de la même façon, et une page enregistrée hors limites est bornée à la dernière page au lieu de revenir à la première.
 - Garde-fous ajoutés (tests Node de la rotation et du défilement automatique) ; aucun changement de rendu, donc aucune capture avant/après nécessaire.
 
 ---

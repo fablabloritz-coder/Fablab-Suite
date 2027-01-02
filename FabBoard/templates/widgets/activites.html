@@ -32,10 +32,10 @@
     }
     // Couleur de sens + symbole (pastille) pour chaque type d'activité.
     const COULEURS = {
-        'impression 3d': '#3cb5e4',
-        'decoupe laser': '#f29a52',
-        'impression papier': '#f6c445',
-        'atelier bois': '#a98bf2',
+        'impression 3d': 'var(--fb-brut-c-3cb5e4)',
+        'decoupe laser': 'var(--fb-brut-c-f29a52)',
+        'impression papier': 'var(--fb-brut-c-f6c445)',
+        'atelier bois': 'var(--fb-brut-c-a98bf2)',
     };
     function normaliser(v) {
         return String(v || '').trim().toLocaleLowerCase('fr-FR').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -45,7 +45,7 @@
         if (COULEURS[cle]) return COULEURS[cle];
         let h = 0;
         for (let i = 0; i < cle.length; i += 1) h = ((h << 5) - h + cle.charCodeAt(i)) | 0;
-        return ['#3cb5e4', '#f29a52', '#f6c445', '#a98bf2'][Math.abs(h) % 4];
+        return ['var(--fb-brut-c-3cb5e4)', 'var(--fb-brut-c-f29a52)', 'var(--fb-brut-c-f6c445)', 'var(--fb-brut-c-a98bf2)'][Math.abs(h) % 4];
     }
 
     function appliquerListe(html) {

@@ -520,7 +520,8 @@ class MissionsWidgetDispositionGTest(unittest.TestCase):
         html = self._html('categories')
         self.assertIn('cat-maintenance', html)
         self.assertIn('mission-category-dot', html)
-        self.assertIn('#f9dd70', html)
+        # La couleur de catégorie passe par le jeton CSS global correspondant.
+        self.assertIn('var(--fb-brut-c-f9dd70)', html)
         self.assertIn('Maintenance', html)
         self.assertIn('cat-neutre', html)
 

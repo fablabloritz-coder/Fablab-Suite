@@ -551,14 +551,15 @@ def get_theme_config():
         theme = get_theme()
         if not theme:
             return jsonify({'error': 'Thème non trouvé'}), 404
+        theme['skin'] = 'classique' if theme.get('style') == 'classique' else 'pundus'
         return jsonify({'success': True, 'data': theme})
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
 
-# Un seul skin (refonte 3.49.0) : le champ `style` reste accepté pour
-# compatibilité mais il n'y a plus de variante à choisir.
-STYLES_THEME = ('refonte', 'pundus')
+# Deux skins sélectionnables : Pundus (refonte papier, défaut) et Classique
+# (rendu refonte stable). `refonte` reste accepté comme alias de Classique.
+STYLES_THEME = {'pundus': 'pundus', 'classique': 'classique'}
 MODES_THEME = {'dark': 'dark', 'light': 'light', 'sombre': 'dark', 'clair': 'light'}
 
 
@@ -575,14 +576,25 @@ def update_theme_config():
             mode = MODES_THEME.get(mode.strip().lower())
         else:
             mode = None
+        style_demande = data.get('skin', data.get('style'))
+        style = None
+        if isinstance(style_demande, str) and style_demande.strip():
+            cle_style = style_demande.strip().lower()
+            if cle_style == 'refonte':
+                cle_style = 'pundus'
+            if cle_style not in STYLES_THEME:
+                return jsonify({'success': False, 'error': 'Skin inconnu'}), 400
+            style = STYLES_THEME[cle_style]
         update_theme(
             mode=mode,
-            style='refonte',
+            style=style,
             couleur_primaire=data.get('couleur_primaire'),
             couleur_secondaire=data.get('couleur_secondaire'),
             transition_speed=data.get('transition_speed')
         )
         theme = get_theme()
+        if theme:
+            theme['skin'] = 'classique' if theme.get('style') == 'classique' else 'pundus'
         return jsonify({'success': True, 'data': theme})
     except Exception as e:
         return jsonify({'error': str(e)}), 500

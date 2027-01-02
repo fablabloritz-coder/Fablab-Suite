@@ -46,7 +46,7 @@
     gap: calc(0.45rem * var(--ws, 1));
     margin: 0;
     padding: calc(0.55rem * var(--ws, 1)) calc(0.75rem * var(--ws, 1));
-    border-bottom: 1px solid var(--fs-w-border);
+    border-bottom: var(--fb-brut-px-1) solid var(--fs-w-border);
     background: transparent;
     color: var(--fs-w-text);
     font-size: calc(0.8rem * var(--ws, 1));
@@ -77,7 +77,7 @@
     max-width: 100%;
     padding: calc(0.4rem * var(--ws, 1)) calc(0.55rem * var(--ws, 1));
     box-sizing: border-box;
-    border-bottom: 1px solid var(--fs-w-border);
+    border-bottom: var(--fb-brut-px-1) solid var(--fs-w-border);
 }
 .widget.widget-fabtrack-missions .missions-resume {
     margin: 0;
@@ -122,14 +122,14 @@
     padding: calc(0.5rem * var(--ws, 1)) calc(0.65rem * var(--ws, 1));
     box-sizing: border-box;
     background: var(--fs-w-bg);
-    border: 2px solid var(--fs-w-border-strong);
-    border-radius: 12px 9px 14px 10px / 10px 14px 9px 12px;
+    border: var(--fb-brut-px-2) solid var(--fs-w-border-strong);
+    border-radius: var(--fb-brut-px-12) var(--fb-brut-px-9) var(--fb-brut-px-14) var(--fb-brut-px-10) / var(--fb-brut-px-10) var(--fb-brut-px-14) var(--fb-brut-px-9) var(--fb-brut-px-12);
     color: var(--fs-w-text);
 }
 .widget-fabtrack-missions .hero-value {
     flex: 0 0 auto;
     font-family: var(--fb-police-titre);
-    font-size: min(calc(52px * var(--ws, 1)), 18cqw, 32cqh);
+    font-size: min(calc(var(--fb-brut-px-52) * var(--ws, 1)), 18cqw, 32cqh);
     font-weight: 400;
     line-height: 0.95;
     color: var(--fs-w-text);
@@ -139,7 +139,7 @@
     flex: 1 1 7rem;
 }
 .widget-fabtrack-missions .hero-label {
-    font-size: calc(14px * var(--ws, 1));
+    font-size: calc(var(--fb-brut-px-14) * var(--ws, 1));
     font-weight: 700;
     line-height: 1.2;
     color: var(--fs-w-text);
@@ -176,10 +176,10 @@
     display: inline-flex;
     align-items: center;
     gap: 0.3em;
-    height: calc(23px * var(--ws, 1));
-    padding: 0 calc(9px * var(--ws, 1));
-    border-radius: 999px;
-    font-size: calc(11.5px * var(--ws, 1));
+    height: calc(var(--fb-brut-px-23) * var(--ws, 1));
+    padding: 0 calc(var(--fb-brut-px-9) * var(--ws, 1));
+    border-radius: var(--fb-brut-px-999);
+    font-size: calc(var(--fb-brut-px-11_5) * var(--ws, 1));
     font-weight: 700;
     line-height: 1;
     white-space: nowrap;
@@ -188,7 +188,7 @@
 }
 
 .widget-fabtrack-missions .fs-pill .bi {
-    font-size: calc(12px * var(--ws, 1));
+    font-size: calc(var(--fb-brut-px-12) * var(--ws, 1));
     color: var(--pill-dot, var(--pill-fg, var(--fs-w-text)));
 }
 
@@ -212,7 +212,7 @@
     --pill-bg: var(--fs-w-pill-red-bg);
     --pill-fg: var(--fs-w-pill-red-fg);
     --pill-dot: var(--fs-w-pill-red-dot);
-    box-shadow: inset 0 0 0 1px var(--fs-w-pill-red-ring);
+    box-shadow: inset 0 0 0 var(--fb-brut-px-1) var(--fs-w-pill-red-ring);
 }
 .widget-fabtrack-missions .fs-pill.pill-cat {
     background: var(--cat-bg, var(--fs-w-pill-neutre-bg));
@@ -238,28 +238,28 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: calc(26px * var(--ws, 1));
-    height: calc(26px * var(--ws, 1));
-    flex: 0 0 calc(26px * var(--ws, 1));
-    border-radius: 999px;
-    border: 1px solid var(--fs-w-pin-border);
+    width: calc(var(--fb-brut-px-26) * var(--ws, 1));
+    height: calc(var(--fb-brut-px-26) * var(--ws, 1));
+    flex: 0 0 calc(var(--fb-brut-px-26) * var(--ws, 1));
+    border-radius: var(--fb-brut-px-999);
+    border: var(--fb-brut-px-1) solid var(--fs-w-pin-border);
     background: var(--fs-w-pin-bg);
     color: var(--fs-w-pin-fg);
-    font-size: calc(13px * var(--ws, 1));
+    font-size: calc(var(--fb-brut-px-13) * var(--ws, 1));
     line-height: 1;
 }
 .widget-fabtrack-missions .mission-epingle--ligne {
-    width: calc(22px * var(--ws, 1));
-    height: calc(22px * var(--ws, 1));
-    flex-basis: calc(22px * var(--ws, 1));
-    font-size: calc(11px * var(--ws, 1));
+    width: calc(var(--fb-brut-px-22) * var(--ws, 1));
+    height: calc(var(--fb-brut-px-22) * var(--ws, 1));
+    flex-basis: calc(var(--fb-brut-px-22) * var(--ws, 1));
+    font-size: calc(var(--fb-brut-px-11) * var(--ws, 1));
 }
 
 /* ── Sections ── */
 .widget-fabtrack-missions .missions-section {
     background: var(--fs-w-bg);
-    border: 1px solid var(--fs-w-border);
-    border-radius: 10px;
+    border: var(--fb-brut-px-1) solid var(--fs-w-border);
+    border-radius: var(--fb-brut-px-10);
     padding: calc(0.45rem * var(--ws, 1));
     min-width: 0;
 }
@@ -300,11 +300,11 @@
 }
 
 .widget-fabtrack-missions .missions-groupe-entete .fs-pill.pill-service {
-    height: calc(23px * var(--ws, 1));
-    padding: 0 calc(9px * var(--ws, 1));
-    font-size: calc(11.5px * var(--ws, 1));
+    height: calc(var(--fb-brut-px-23) * var(--ws, 1));
+    padding: 0 calc(var(--fb-brut-px-9) * var(--ws, 1));
+    font-size: calc(var(--fb-brut-px-11_5) * var(--ws, 1));
     background: var(--fs-w-surface);
-    border: 1px solid var(--fs-w-border);
+    border: var(--fb-brut-px-1) solid var(--fs-w-border);
     color: var(--fs-w-text);
 }
 
@@ -319,17 +319,17 @@
 
 .widget-fabtrack-missions .missions-compte {
     margin-left: auto;
-    height: calc(21px * var(--ws, 1));
-    min-width: calc(24px * var(--ws, 1));
-    padding: 0 calc(7px * var(--ws, 1));
-    border-radius: 999px;
+    height: calc(var(--fb-brut-px-21) * var(--ws, 1));
+    min-width: calc(var(--fb-brut-px-24) * var(--ws, 1));
+    padding: 0 calc(var(--fb-brut-px-7) * var(--ws, 1));
+    border-radius: var(--fb-brut-px-999);
     display: inline-flex;
     align-items: center;
     justify-content: center;
     font-size: calc(0.68rem * var(--ws, 1));
     font-weight: 700;
     background: var(--fs-w-surface);
-    border: 1px solid var(--fs-w-border);
+    border: var(--fb-brut-px-1) solid var(--fs-w-border);
     color: inherit;
     font-variant-numeric: tabular-nums;
 }
@@ -341,7 +341,7 @@
     align-items: center;
     gap: calc(0.35rem * var(--ws, 1));
     padding: calc(0.35rem * var(--ws, 1)) calc(0.55rem * var(--ws, 1));
-    border-bottom: 1px solid var(--fs-w-border);
+    border-bottom: var(--fb-brut-px-1) solid var(--fs-w-border);
     overflow-x: auto;
     overflow-y: hidden;
     scrollbar-width: none;
@@ -354,14 +354,14 @@
     display: inline-flex;
     align-items: center;
     gap: 0.35em;
-    height: calc(24px * var(--ws, 1));
-    padding: 0 calc(10px * var(--ws, 1));
-    border-radius: 999px;
-    border: 1px solid var(--fs-w-border);
+    height: calc(var(--fb-brut-px-24) * var(--ws, 1));
+    padding: 0 calc(var(--fb-brut-px-10) * var(--ws, 1));
+    border-radius: var(--fb-brut-px-999);
+    border: var(--fb-brut-px-1) solid var(--fs-w-border);
     background: var(--fs-w-surface);
     color: var(--fs-w-muted);
     font-family: inherit;
-    font-size: calc(11px * var(--ws, 1));
+    font-size: calc(var(--fb-brut-px-11) * var(--ws, 1));
     font-weight: 700;
     line-height: 1;
     white-space: nowrap;
@@ -395,14 +395,14 @@
 
 .widget-fabtrack-missions .missions-chaud-vide {
     margin-top: calc(0.45rem * var(--ws, 1));
-    border: 1px dashed var(--fs-w-border-strong);
-    border-radius: 9px;
+    border: var(--fb-brut-px-1) dashed var(--fs-w-border-strong);
+    border-radius: var(--fb-brut-px-9);
     padding: calc(0.65rem * var(--ws, 1)) calc(0.75rem * var(--ws, 1));
     display: flex;
     align-items: center;
     gap: 0.45rem;
     color: var(--fs-w-muted);
-    font-size: calc(12px * var(--ws, 1));
+    font-size: calc(var(--fb-brut-px-12) * var(--ws, 1));
     line-height: 1.4;
 }
 .widget-fabtrack-missions .missions-chaud-vide .bi {
@@ -414,9 +414,9 @@
 /* ── Cartes missions chaudes ── */
 .widget-fabtrack-missions .mission {
     background: var(--fs-w-card);
-    border: 1px solid var(--fs-w-border);
-    border-left: 3px solid var(--cat-strong, var(--fs-w-accent));
-    border-radius: 9px;
+    border: var(--fb-brut-px-1) solid var(--fs-w-border);
+    border-left: var(--fb-brut-px-3) solid var(--cat-strong, var(--fs-w-accent));
+    border-radius: var(--fb-brut-px-9);
     padding: calc(0.45rem * var(--ws, 1)) calc(0.55rem * var(--ws, 1));
     display: flex;
     flex-direction: column;
@@ -427,8 +427,8 @@
 .widget-fabtrack-missions .mission--grande {
     padding: calc(0.7rem * var(--ws, 1)) calc(0.8rem * var(--ws, 1));
     gap: calc(0.3rem * var(--ws, 1));
-    border-radius: 11px;
-    border-left-width: 4px;
+    border-radius: var(--fb-brut-px-11);
+    border-left-width: var(--fb-brut-px-4);
 }
 
 /* Bandeau coloré d'une mission chaude : pleine largeur, une seule visible.
@@ -442,9 +442,9 @@
     box-sizing: border-box;
     padding: calc(0.75rem * var(--ws, 1)) calc(0.9rem * var(--ws, 1));
     gap: calc(0.32rem * var(--ws, 1));
-    border: 1px solid color-mix(in srgb, var(--mission-couleur) 42%, var(--fs-w-border));
-    border-left: 5px solid var(--mission-couleur);
-    border-radius: 12px;
+    border: var(--fb-brut-px-1) solid color-mix(in srgb, var(--mission-couleur) 42%, var(--fs-w-border));
+    border-left: var(--fb-brut-px-5) solid var(--mission-couleur);
+    border-radius: var(--fb-brut-px-12);
     background: linear-gradient(135deg, color-mix(in srgb, var(--mission-couleur) 18%, var(--fs-w-card)), var(--fs-w-card));
 }
 .widget-fabtrack-missions .mission-chaud-banniere.est-active {
@@ -460,7 +460,7 @@
     gap: 0.4em;
     min-width: 0;
     color: var(--fs-w-text);
-    font-size: calc(12px * var(--ws, 1));
+    font-size: calc(var(--fb-brut-px-12) * var(--ws, 1));
     font-weight: 700;
     letter-spacing: 0.04em;
     text-transform: uppercase;
@@ -485,7 +485,7 @@
     gap: 0.45em;
     min-width: 0;
     color: var(--fs-w-muted);
-    font-size: calc(11.5px * var(--ws, 1));
+    font-size: calc(var(--fb-brut-px-11_5) * var(--ws, 1));
 }
 .widget-fabtrack-missions .mission-chaud-auteur-nom {
     color: var(--fs-w-text);
@@ -499,7 +499,7 @@
 .widget-fabtrack-missions .missions-chaud-indicateur {
     margin-left: auto;
     color: var(--fs-w-muted);
-    font-size: calc(10px * var(--ws, 1));
+    font-size: calc(var(--fb-brut-px-10) * var(--ws, 1));
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
@@ -512,9 +512,9 @@
 }
 
 .widget-fabtrack-missions .mission--grande .mission-haut .fs-pill {
-    height: calc(24px * var(--ws, 1));
-    padding: 0 calc(10px * var(--ws, 1));
-    font-size: calc(11.5px * var(--ws, 1));
+    height: calc(var(--fb-brut-px-24) * var(--ws, 1));
+    padding: 0 calc(var(--fb-brut-px-10) * var(--ws, 1));
+    font-size: calc(var(--fb-brut-px-11_5) * var(--ws, 1));
 }
 
 .widget-fabtrack-missions .mission-retard {
@@ -525,7 +525,7 @@
 }
 
 .widget-fabtrack-missions .mission-titre {
-    font-size: calc(13px * var(--ws, 1));
+    font-size: calc(var(--fb-brut-px-13) * var(--ws, 1));
     font-weight: 700;
     line-height: 1.28;
     color: var(--fs-w-text);
@@ -533,13 +533,13 @@
 }
 
 .widget-fabtrack-missions .mission--grande .mission-titre {
-    font-size: calc(19px * var(--ws, 1));
+    font-size: calc(var(--fb-brut-px-19) * var(--ws, 1));
     line-height: 1.2;
     letter-spacing: -0.01em;
 }
 
 .widget-fabtrack-missions .mission-desc {
-    font-size: calc(11.5px * var(--ws, 1));
+    font-size: calc(var(--fb-brut-px-11_5) * var(--ws, 1));
     line-height: 1.35;
     color: var(--fs-w-muted);
     display: -webkit-box;
@@ -549,7 +549,7 @@
 }
 
 .widget-fabtrack-missions .mission--grande .mission-desc {
-    font-size: calc(12.5px * var(--ws, 1));
+    font-size: calc(var(--fb-brut-px-12_5) * var(--ws, 1));
 }
 
 .widget-fabtrack-missions .mission-etape {
@@ -558,13 +558,13 @@
     gap: 0.3em;
     min-width: 0;
     margin-top: calc(0.1rem * var(--ws, 1));
-    font-size: calc(11px * var(--ws, 1));
+    font-size: calc(var(--fb-brut-px-11) * var(--ws, 1));
     line-height: 1.35;
     color: var(--fs-w-muted);
 }
 
 .widget-fabtrack-missions .mission--grande .mission-etape {
-    font-size: calc(12px * var(--ws, 1));
+    font-size: calc(var(--fb-brut-px-12) * var(--ws, 1));
 }
 
 .widget-fabtrack-missions .mission-etape .bi {
@@ -586,19 +586,19 @@
 }
 
 .widget-fabtrack-missions .mission-avatar {
-    width: calc(20px * var(--ws, 1));
-    height: calc(20px * var(--ws, 1));
-    flex: 0 0 calc(20px * var(--ws, 1));
+    width: calc(var(--fb-brut-px-20) * var(--ws, 1));
+    height: calc(var(--fb-brut-px-20) * var(--ws, 1));
+    flex: 0 0 calc(var(--fb-brut-px-20) * var(--ws, 1));
     position: relative;
     overflow: hidden;
     border-radius: 50%;
-    border: 2px solid var(--avatar-color, #64748b);
+    border: var(--fb-brut-px-2) solid var(--avatar-color, var(--fb-brut-c-64748b));
     background: var(--fs-w-avatar-bg);
     color: var(--avatar-color, var(--fs-w-avatar-fg));
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: calc(8.5px * var(--ws, 1));
+    font-size: calc(var(--fb-brut-px-8_5) * var(--ws, 1));
     font-weight: 700;
     letter-spacing: 0.02em;
     line-height: 1;
@@ -631,10 +631,10 @@
 }
 
 .widget-fabtrack-missions .mission--grande .mission-avatar {
-    width: calc(24px * var(--ws, 1));
-    height: calc(24px * var(--ws, 1));
-    flex-basis: calc(24px * var(--ws, 1));
-    font-size: calc(9.5px * var(--ws, 1));
+    width: calc(var(--fb-brut-px-24) * var(--ws, 1));
+    height: calc(var(--fb-brut-px-24) * var(--ws, 1));
+    flex-basis: calc(var(--fb-brut-px-24) * var(--ws, 1));
+    font-size: calc(var(--fb-brut-px-9_5) * var(--ws, 1));
 }
 
 /* ── Tableau compact du reste des missions ── */
@@ -646,25 +646,25 @@
 .widget-fabtrack-missions .missions-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: calc(12px * var(--ws, 1));
+    font-size: calc(var(--fb-brut-px-12) * var(--ws, 1));
     color: var(--fs-w-text);
 }
 
 .widget-fabtrack-missions .missions-table th {
     text-align: left;
-    font-size: calc(10px * var(--ws, 1));
+    font-size: calc(var(--fb-brut-px-10) * var(--ws, 1));
     font-weight: 700;
     letter-spacing: 0.05em;
     text-transform: uppercase;
     color: var(--fs-w-muted);
     padding: calc(0.4rem * var(--ws, 1)) calc(0.45rem * var(--ws, 1));
-    border-bottom: 1px solid var(--fs-w-border);
+    border-bottom: var(--fb-brut-px-1) solid var(--fs-w-border);
     white-space: nowrap;
 }
 
 .widget-fabtrack-missions .missions-table td {
     padding: calc(0.35rem * var(--ws, 1)) calc(0.45rem * var(--ws, 1));
-    border-bottom: 1px solid var(--fs-w-border);
+    border-bottom: var(--fb-brut-px-1) solid var(--fs-w-border);
     vertical-align: middle;
 }
 
@@ -683,26 +683,26 @@
 }
 
 .widget-fabtrack-missions .missions-table .titre {
-    font-size: calc(12.5px * var(--ws, 1));
+    font-size: calc(var(--fb-brut-px-12_5) * var(--ws, 1));
     font-weight: 700;
     color: var(--fs-w-text);
     line-height: 1.25;
 }
 
 .widget-fabtrack-missions .missions-table .desc {
-    font-size: calc(11px * var(--ws, 1));
+    font-size: calc(var(--fb-brut-px-11) * var(--ws, 1));
     color: var(--fs-w-muted);
-    margin-top: 1px;
-    max-width: 340px;
+    margin-top: var(--fb-brut-px-1);
+    max-width: var(--fb-brut-px-340);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
 .widget-fabtrack-missions .missions-table .fs-pill {
-    height: calc(21px * var(--ws, 1));
-    padding: 0 calc(8px * var(--ws, 1));
-    font-size: calc(10.5px * var(--ws, 1));
+    height: calc(var(--fb-brut-px-21) * var(--ws, 1));
+    padding: 0 calc(var(--fb-brut-px-8) * var(--ws, 1));
+    font-size: calc(var(--fb-brut-px-10_5) * var(--ws, 1));
 }
 
 .widget-fabtrack-missions .missions-table .etat-cell {
@@ -716,9 +716,9 @@
     display: flex;
     align-items: flex-start;
     gap: 0.3rem;
-    max-width: 420px;
+    max-width: var(--fb-brut-px-420);
     white-space: normal;
-    font-size: calc(11px * var(--ws, 1));
+    font-size: calc(var(--fb-brut-px-11) * var(--ws, 1));
     line-height: 1.35;
     color: var(--fs-w-muted);
 }
@@ -738,10 +738,10 @@
 }
 
 .widget-fabtrack-missions .missions-table .etape .mission-avatar {
-    width: calc(19px * var(--ws, 1));
-    height: calc(19px * var(--ws, 1));
-    flex-basis: calc(19px * var(--ws, 1));
-    font-size: calc(8px * var(--ws, 1));
+    width: calc(var(--fb-brut-px-19) * var(--ws, 1));
+    height: calc(var(--fb-brut-px-19) * var(--ws, 1));
+    flex-basis: calc(var(--fb-brut-px-19) * var(--ws, 1));
+    font-size: calc(var(--fb-brut-px-8) * var(--ws, 1));
 }
 
 .widget-fabtrack-missions .missions-table .retard {
@@ -809,7 +809,7 @@
     align-items: center;
     gap: 0.2rem 0.45rem;
     padding: calc(0.42rem * var(--ws, 1)) 0;
-    border-bottom: 1px solid var(--fs-w-border);
+    border-bottom: var(--fb-brut-px-1) solid var(--fs-w-border);
 }
 .widget-fabtrack-missions.missions-etroit .missions-table tr:last-child {
     border-bottom: 0;
@@ -906,8 +906,8 @@
     overflow: hidden;
     padding: calc(0.65rem * var(--ws, 1)) calc(0.75rem * var(--ws, 1));
     background: var(--fs-w-card);
-    border: 2px solid var(--fs-w-border-strong);
-    border-radius: 12px;
+    border: var(--fb-brut-px-2) solid var(--fs-w-border-strong);
+    border-radius: var(--fb-brut-px-12);
     color: var(--fs-w-text);
     --detail-fit: 1;
 }
@@ -918,24 +918,24 @@
     justify-content: space-between;
     gap: 0.4em;
     padding-bottom: calc(0.3rem * var(--ws, 1));
-    border-bottom: 1px dashed var(--fs-w-border);
+    border-bottom: var(--fb-brut-px-1) dashed var(--fs-w-border);
 }
 .widget-fabtrack-missions .missions-detail-eyebrow {
     display: inline-flex;
     align-items: center;
     gap: 0.35em;
     color: var(--fs-w-muted);
-    font-size: calc(10px * var(--ws, 1) * var(--detail-fit, 1));
+    font-size: calc(var(--fb-brut-px-10) * var(--ws, 1) * var(--detail-fit, 1));
     font-weight: 700;
     letter-spacing: 0.08em;
     text-transform: uppercase;
 }
 .widget-fabtrack-missions .missions-detail-compteur {
     padding: 0.1em 0.55em;
-    border-radius: 999px;
+    border-radius: var(--fb-brut-px-999);
     background: var(--fs-w-text);
     color: var(--fs-w-surface);
-    font-size: calc(10px * var(--ws, 1) * var(--detail-fit, 1));
+    font-size: calc(var(--fb-brut-px-10) * var(--ws, 1) * var(--detail-fit, 1));
     font-weight: 700;
     font-variant-numeric: tabular-nums;
 }
@@ -944,7 +944,7 @@
     display: flex;
     align-items: flex-start;
     gap: 0.4em;
-    font-size: calc(18px * var(--ws, 1) * var(--detail-fit, 1));
+    font-size: calc(var(--fb-brut-px-18) * var(--ws, 1) * var(--detail-fit, 1));
     font-weight: 700;
     line-height: 1.12;
     overflow-wrap: anywhere;
@@ -961,23 +961,23 @@
     align-items: center;
     gap: 0.35em;
     color: var(--fs-w-muted);
-    font-size: calc(11px * var(--ws, 1));
+    font-size: calc(var(--fb-brut-px-11) * var(--ws, 1));
     font-weight: 600;
 }
 .widget-fabtrack-missions .missions-detail-bloc {
     flex: 0 0 auto;
     min-height: 0;
     padding: calc(0.35rem * var(--ws, 1)) calc(0.45rem * var(--ws, 1));
-    border-radius: 8px;
+    border-radius: var(--fb-brut-px-8);
     background: var(--fs-w-bg);
-    border: 1px solid var(--fs-w-border);
+    border: var(--fb-brut-px-1) solid var(--fs-w-border);
 }
 .widget-fabtrack-missions .missions-detail-label {
     display: flex;
     align-items: center;
     gap: 0.35em;
     color: var(--fs-w-muted);
-    font-size: calc(10px * var(--ws, 1) * var(--detail-fit, 1));
+    font-size: calc(var(--fb-brut-px-10) * var(--ws, 1) * var(--detail-fit, 1));
     font-weight: 700;
     letter-spacing: 0.06em;
     text-transform: uppercase;
@@ -990,7 +990,7 @@
 .widget-fabtrack-missions .missions-detail-etape-texte {
     margin: calc(0.2rem * var(--ws, 1)) 0 0;
     color: var(--fs-w-text);
-    font-size: calc(12px * var(--ws, 1) * var(--detail-fit, 1));
+    font-size: calc(var(--fb-brut-px-12) * var(--ws, 1) * var(--detail-fit, 1));
     line-height: 1.35;
     overflow-wrap: anywhere;
     white-space: pre-wrap;
@@ -1006,7 +1006,7 @@
     gap: 0.35rem;
     margin-top: calc(0.3rem * var(--ws, 1));
     color: var(--fs-w-muted);
-    font-size: calc(11px * var(--ws, 1) * var(--detail-fit, 1));
+    font-size: calc(var(--fb-brut-px-11) * var(--ws, 1) * var(--detail-fit, 1));
 }
 .widget-fabtrack-missions .missions-detail-auteur-nom {
     color: var(--fs-w-text);
@@ -1020,10 +1020,10 @@
 .widget-fabtrack-missions .missions-detail-progression {
     flex: 0 0 auto;
     margin-top: auto;
-    height: 8px;
-    border-radius: 999px;
+    height: var(--fb-brut-px-8);
+    border-radius: var(--fb-brut-px-999);
     background: var(--fs-w-bg);
-    border: 2px solid var(--fs-w-border-strong);
+    border: var(--fb-brut-px-2) solid var(--fs-w-border-strong);
     overflow: hidden;
 }
 .widget-fabtrack-missions .missions-detail-barre {
@@ -1044,15 +1044,15 @@
     justify-content: center;
     gap: 0.4rem;
     color: var(--fs-w-muted);
-    font-size: calc(12px * var(--ws, 1));
+    font-size: calc(var(--fb-brut-px-12) * var(--ws, 1));
 }
 .widget-fabtrack-missions .missions-detail-vide .bi {
     font-size: calc(1.3rem * var(--ws, 1));
     color: var(--fs-w-accent);
 }
 .widget-fabtrack-missions.missions-avec-detail .js-mission-ligne.est-mise-en-avant {
-    outline: 2px solid var(--fs-w-accent);
-    outline-offset: -2px;
+    outline: var(--fb-brut-px-2) solid var(--fs-w-accent);
+    outline-offset: -var(--fb-brut-px-2);
 }
 @media (prefers-reduced-motion: reduce) {
     .widget-fabtrack-missions .missions-detail-barre { animation: none !important; width: 100%; }
@@ -1237,14 +1237,14 @@
     // Palette d'information de la Suite. La pastille de catégorie est le
     // symbole qui accompagne la couleur ; le libellé reste toujours lisible.
     const CATEGORY_COLORS = {
-        'maintenance': '#f9dd70',
-        'pedagogie': '#caade5',
-        'communication': '#75c4ed',
-        'approvisionnement': '#75c4ed',
-        'formation': '#fea087',
-        'organisation': '#caade5',
+        'maintenance': 'var(--fb-brut-c-f9dd70)',
+        'pedagogie': 'var(--fb-brut-c-caade5)',
+        'communication': 'var(--fb-brut-c-75c4ed)',
+        'approvisionnement': 'var(--fb-brut-c-75c4ed)',
+        'formation': 'var(--fb-brut-c-fea087)',
+        'organisation': 'var(--fb-brut-c-caade5)',
     };
-    const FALLBACK_COLORS = ['#75c4ed', '#fea087', '#f9dd70', '#caade5'];
+    const FALLBACK_COLORS = ['var(--fb-brut-c-75c4ed)', 'var(--fb-brut-c-fea087)', 'var(--fb-brut-c-f9dd70)', 'var(--fb-brut-c-caade5)'];
     const CATEGORY_CLASSES = {
         'maintenance': 'cat-maintenance',
         'approvisionnement': 'cat-approvisionnement',
@@ -1413,7 +1413,7 @@
             + '<i class="bi bi-pin-angle-fill" aria-hidden="true"></i></span>';
     }
 
-    const AVATAR_COLORS = ['#60a5fa', '#a78bfa', '#f472b6', '#f87171', '#fb923c', '#facc15', '#4ade80', '#2dd4bf'];
+    const AVATAR_COLORS = ['var(--fb-brut-c-60a5fa)', 'var(--fb-brut-c-a78bfa)', 'var(--fb-brut-c-f472b6)', 'var(--fb-brut-c-f87171)', 'var(--fb-brut-c-fb923c)', 'var(--fb-brut-c-facc15)', 'var(--fb-brut-c-4ade80)', 'var(--fb-brut-c-2dd4bf)'];
 
     function avatarInitials(nom) {
         const parts = String(nom || '').trim().split(/\s+/).filter(Boolean);
