@@ -694,6 +694,58 @@ def _bases(dossier_donnees, app):
     return trouvees
 
 
+def _acces_ecriture(chemin):
+    """Vrai si l'operateur peut ecrire a cet emplacement (fichier ou dossier)."""
+    try:
+        return os.access(chemin, os.W_OK)
+    except OSError:
+        return False
+
+
+def _mode_ecriture_base(db_path, config, app):
+    """Qui peut ecrire dans une base cible : l'hote, le conteneur, ou personne."""
+    dossier = os.path.dirname(os.path.abspath(db_path)) or "."
+    if _acces_ecriture(db_path) and _acces_ecriture(dossier):
+        return "hote"
+    if _executeur_ecriture(config, app) is not None:
+        return "conteneur"
+    return ""
+
+
+def differences_structure(structure_reference, structure_source):
+    """Changements lisibles entre la structure connue de la cible et la source."""
+    changes = []
+    reference = structure_reference or {}
+    source = structure_source or {}
+    for table in sorted(reference):
+        if table not in source:
+            changes.append(
+                f"la table « {table} » manque dans la base source "
+                "(la version cible devra la créer)"
+            )
+            continue
+        for colonne in sorted(reference[table]):
+            if colonne not in source[table]:
+                changes.append(
+                    f"la colonne « {table}.{colonne} » manque dans la base source "
+                    "(la version cible devra l'ajouter)"
+                )
+    for table in sorted(source):
+        if table not in reference:
+            changes.append(
+                f"la table « {table} » est en plus dans la base source "
+                "(ignorée par la version cible)"
+            )
+            continue
+        for colonne in sorted(source[table]):
+            if colonne not in reference[table]:
+                changes.append(
+                    f"la colonne « {table}.{colonne} » est en plus dans la base source "
+                    "(ignorée par la version cible)"
+                )
+    return changes
+
+
 def preflight(config):
     """Contrôles en lecture seule avant toute action. Ne modifie rien."""
     config = dict(config)
@@ -703,6 +755,7 @@ def preflight(config):
     env_source = config["env_source"]
     env_cible = config["env_cible"]
     erreurs = []
+    avertissements = []
     apps = {}
     if source == cible:
         return {"ok": False, "errors": ["La source et la cible sont identiques."], "apps": {}}
@@ -734,30 +787,167 @@ def preflight(config):
             erreurs.append(f"{NOMS[app]} : {exc}.")
             continue
         attendu = schema_attendu(dossier_cible, app)
+        version_source = _version_apps(dossier_source, app)
+        version_cible = _version_apps(dossier_cible, app)
+        cible_dossier = dossiers_donnees(dossier_cible, env_cible)[cle]
+        try:
+            cible_bases = {
+                os.path.basename(base): base
+                for base in _bases(cible_dossier, app)
+            }
+        except Exception as exc:
+            cible_bases = {}
+            avertissements.append(
+                f"{NOMS[app]} : bases de la cible illisibles pour le contrôle "
+                f"({exc})."
+            )
         versions = []
         integrite_ok = True
         detail_integrite = ""
         erreurs_lecture = []
+        raisons_structure = []
+        changements = []
+        etats_bases = []
+        modes_ecriture = []
+        bases_details = []
         for base in bases:
+            nom_base = os.path.basename(base)
             try:
                 version = lire_schema(base, app, config=config)
                 versions.append(version)
                 ok, detail = integrite(base, config=config, app=app)
             except Exception as exc:
+                version = None
                 versions.append(None)
                 ok, detail = False, str(exc)
                 erreurs_lecture.append(str(exc))
             if not ok:
                 integrite_ok = False
                 detail_integrite = detail
+            cible_base = cible_bases.get(nom_base)
+            if not erreurs_lecture and ok:
+                if cible_base and os.path.isfile(cible_base):
+                    try:
+                        structure_ref = structure_base(
+                            cible_base, config=config, app=app
+                        )
+                        structure_src = structure_base(
+                            base, config=config, app=app
+                        )
+                        raisons = compatibilite_structure(
+                            structure_ref, structure_src
+                        )
+                        raisons_structure.extend(
+                            f"{nom_base} : {raison}" for raison in raisons
+                        )
+                        changements.extend(
+                            f"{nom_base} : {change}"
+                            for change in differences_structure(
+                                structure_ref, structure_src
+                            )
+                        )
+                    except Exception as exc:
+                        # Une lecture de structure impossible n'est pas un refus :
+                        # le contrôle après copie reste la référence.
+                        avertissements.append(
+                            f"{NOMS[app]} : structure de {nom_base} non comparée "
+                            f"({exc})."
+                        )
+                if attendu is not None and version is not None:
+                    if version < attendu:
+                        etats_bases.append("mise_a_jour")
+                        changements.append(
+                            f"{nom_base} : base au schéma {version}, le code cible "
+                            f"attend le schéma {attendu} (mise à jour prévue au "
+                            "démarrage de la version cible)"
+                        )
+                    else:
+                        etats_bases.append("compatible")
+                else:
+                    etats_bases.append("inconnu")
+                    avertissements.append(
+                        f"{NOMS[app]} : version de schéma attendue par le code "
+                        f"cible illisible pour {nom_base}."
+                    )
+            # Une base cible déjà présente doit rester modifiable par l'hôte ou
+            # par le conteneur : sinon SQLite répondrait « lecture seule ».
+            if cible_base and os.path.isfile(cible_base):
+                mode = _mode_ecriture_base(cible_base, config, app)
+                modes_ecriture.append(mode or "bloquee")
+                if not mode:
+                    erreurs.append(
+                        f"{NOMS[app]} : la base {nom_base} de la cible n'est pas "
+                        "modifiable par l'hôte et l'écriture par conteneur est "
+                        "indisponible. SQLite répondrait « lecture seule » ; "
+                        "la bascule serait annulée."
+                    )
+                bases_details.append(
+                    {
+                        "nom": nom_base,
+                        "schema_source": version,
+                        "schema_cible": attendu,
+                        "integrite": ok,
+                    }
+                )
+            elif os.path.isdir(cible_dossier):
+                if _acces_ecriture(cible_dossier):
+                    modes_ecriture.append("hote")
+                elif _executeur_ecriture(config, app) is not None:
+                    modes_ecriture.append("conteneur")
+                else:
+                    modes_ecriture.append("bloquee")
+                    erreurs.append(
+                        f"{NOMS[app]} : le dossier de données de la cible "
+                        f"({cible_dossier}) n'est pas modifiable par l'hôte et "
+                        "la copie par conteneur est indisponible."
+                    )
         schema_source = max([v for v in versions if v is not None], default=None)
+        if "mise_a_jour" in etats_bases:
+            etat_bases = "mise_a_jour"
+        elif etats_bases and "inconnu" in etats_bases:
+            etat_bases = "inconnu"
+        elif etats_bases:
+            etat_bases = "compatible"
+        else:
+            etat_bases = "inconnu"
+        if "conteneur" in modes_ecriture:
+            mode_ecriture = "conteneur"
+        elif "bloquee" in modes_ecriture or any(m == "" for m in modes_ecriture):
+            mode_ecriture = "bloquee"
+        else:
+            mode_ecriture = "hote"
+        compatible_structure = True
+        if not erreurs_lecture and integrite_ok and bases:
+            if raisons_structure:
+                if attendu is not None and schema_source is not None and schema_source >= attendu:
+                    compatible_structure = False
+                    etat_bases = "incompatible"
+                    for raison in raisons_structure:
+                        erreurs.append(
+                            f"{NOMS[app]} : la base source n'est pas compatible "
+                            f"avec le code de la version cible ({raison}). "
+                            "La bascule serait annulée ; rien n'a été copié."
+                        )
+                else:
+                    avertissements.append(
+                        f"{NOMS[app]} : la base source sera mise à niveau par "
+                        f"la version cible ({'; '.join(raisons_structure)})."
+                    )
         app_info = {
             "source_dir": dossier,
             "schema_source": schema_source,
             "schema_cible": attendu,
+            "version_source": version_source,
+            "version_cible": version_cible,
             "bases": len(bases),
+            "bases_details": bases_details,
             "integrite": integrite_ok,
             "integrite_detail": detail_integrite,
+            "structure_ok": compatible_structure,
+            "structure_raisons": raisons_structure,
+            "changements": changements,
+            "etat_bases": etat_bases,
+            "ecriture": mode_ecriture,
         }
         apps[app] = app_info
         if erreurs_lecture:
@@ -773,9 +963,9 @@ def preflight(config):
             erreurs.append(
                 f"{NOMS[app]} : aucune base de données trouvée dans {source_donnees[cle]}."
             )
-        # Un numéro de schéma plus récent n'est pas un refus : la compatibilité
-        # réelle (lecture/écriture par la version cible) est contrôlée après la
-        # copie et le démarrage, et un rollback automatique protège la cible.
+        # Un numéro de schéma plus récent n'est pas un refus à lui seul : la
+        # structure réelle est comparée avant la copie quand elle est lisible,
+        # puis contrôlée de nouveau après le démarrage de la cible.
     # Espace disque : il faut de quoi copier les données et garder les sauvegardes.
     if not erreurs:
         besoin = sum(_taille_octets(dossiers_donnees(dossier_source, env_source)[cle])
@@ -788,10 +978,42 @@ def preflight(config):
                 )
         except OSError:
             pass
+    changements_resume = {
+        "compatible": not erreurs,
+        "versions": {
+            app: {
+                "source": info.get("version_source", ""),
+                "cible": info.get("version_cible", ""),
+                "schema_source": info.get("schema_source"),
+                "schema_cible": info.get("schema_cible"),
+            }
+            for app, info in apps.items()
+        },
+        "bases": {
+            app: {
+                "etat": info.get("etat_bases", "inconnu"),
+                "compatible": bool(info.get("structure_ok", True)),
+                "raisons": list(info.get("structure_raisons") or []),
+                "changements": list(info.get("changements") or []),
+                "ecriture": info.get("ecriture", ""),
+            }
+            for app, info in apps.items()
+        },
+        "sauvegarde": {
+            "prevue": True,
+            "faite": False,
+            "message": (
+                "Les deux versions seront sauvegardées automatiquement avant tout changement."
+            ),
+        },
+    }
     return {
         "ok": not erreurs,
         "errors": erreurs,
+        "avertissements": avertissements,
         "apps": apps,
+        "changements": changements_resume,
+        "sauvegarde": changements_resume["sauvegarde"],
         "message": "" if not erreurs else erreurs[0],
     }
 
