@@ -2496,6 +2496,9 @@ class BasculerTest(BasculeBase):
             for app, (rel, nom) in DATA_DIRS.items():
                 chemin = os.path.join(dossier, rel, nom)
                 with self.subTest(canal=canal, app=app):
+                    dossier_info = os.stat(os.path.dirname(chemin))
+                    self.assertEqual(dossier_info.st_mode & 0o777, 0o755)
+                    self.assertEqual(dossier_info.st_gid, gid)
                     info = os.stat(chemin)
                     # Lisible par le groupe commun de l'operateur.
                     self.assertEqual(info.st_mode & 0o777, 0o640)
@@ -2504,8 +2507,7 @@ class BasculerTest(BasculeBase):
                     # Proprietaire inchange : l'application peut toujours ecrire.
                     self.assertTrue(info.st_mode & 0o200)
                     self.assertEqual(
-                        bascule.compteurs_tables(chemin).get("fiches"),
-                        3 if canal == "source" else 3,
+                        bascule.compteurs_tables(chemin).get("fiches"), 3
                     )
                     conn = sqlite3.connect(chemin)
                     try:
@@ -2524,6 +2526,38 @@ class BasculerTest(BasculeBase):
             bascule.compteurs_tables(os.path.join(self.stable, rel, nom)),
             {"fiches": 3},
         )
+
+    @unittest.skipIf(os.name != "posix", "droits POSIX seulement")
+    def test_rollback_fracasse_garde_les_bases_des_deux_canaux_lisibles(self):
+        config = dict(
+            self.config,
+            executeur_copie=_executeur_conteneur_local,
+        )
+
+        def verifieur(_dossier, _env):
+            # Simule les entrypoints qui remettent app:app et 0600.
+            for dossier in (self.stable, self.beta):
+                for rel, nom in DATA_DIRS.values():
+                    os.chmod(os.path.join(dossier, rel, nom), 0o600)
+            return {
+                app: {"ok": False, "error": "application injoignable"}
+                for app in bascule.APPS
+            }
+
+        journal = []
+        resultat = bascule.basculer(
+            config, runner=self._runner(journal), verifieur=verifieur
+        )
+        self.assertFalse(resultat["ok"])
+        self.assertEqual(resultat["etape"], "verification")
+        gid = os.getgid()
+        for dossier in (self.stable, self.beta):
+            for app, (rel, nom) in DATA_DIRS.items():
+                chemin = os.path.join(dossier, rel, nom)
+                with self.subTest(dossier=dossier, app=app):
+                    info = os.stat(chemin)
+                    self.assertEqual(info.st_mode & 0o777, 0o640)
+                    self.assertEqual(info.st_gid, gid)
 
     def test_bascule_reussie_bases_cibles_du_conteneur_non_lisibles(self):
         # Apres demarrage, les conteneurs recreent leurs bases en uid 100 /
@@ -3122,6 +3156,18 @@ class ControlesPreflightTest(BasculeBase):
             any("dhcpcd:lxd" in m and "755 / 600" in m for m in etat["avertissements"]),
             etat["avertissements"],
         )
+        # Un 0640 avec un groupe autre que celui de l'operateur reste refuse.
+        os.chmod(fichier, 0o640)
+        with mock.patch.object(bascule.os, "getgid", return_value=os.getgid() + 1):
+            resultat = bascule.controler_droits_donnees(
+                dossier,
+                proprietaire_attendu=attendu,
+                mode_dossier=0o700,
+                mode_fichier=0o600,
+                accepter_lecture_operateur=True,
+            )
+        self.assertFalse(resultat["ok"])
+        self.assertIn("640 au lieu de 600", " ".join(resultat["details"]))
 
     def _conteneurs_complets(self, ports_source, ports_cible):
         conteneurs = []

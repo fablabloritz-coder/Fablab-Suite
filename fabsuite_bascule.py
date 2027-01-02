@@ -2032,7 +2032,11 @@ def controler_droits_donnees(
             resultat["elements"] += 1
             est_dossier = os.path.isdir(chemin) and not os.path.islink(chemin)
             attendu_modes = {(mode_dossier if est_dossier else mode_fichier)}
-            if accepter_lecture_operateur and not est_dossier:
+            if (
+                accepter_lecture_operateur
+                and not est_dossier
+                and info.st_gid == os.getgid()
+            ):
                 # Bases partagees en lecture avec le groupe de l'operateur :
                 # proprietaire app inchange (ecriture conteneur), mode 0640.
                 attendu_modes.add(mode_fichier | 0o040)
@@ -2051,7 +2055,6 @@ def controler_droits_donnees(
             if (
                 not acceptable
                 and accepter_lecture_operateur
-                and not est_dossier
                 and len(attendu) == 2
                 and info.st_gid == os.getgid()
             ):
@@ -3183,6 +3186,8 @@ def partager_lecture(dossier, gid):
     seul le groupe change et le mode passe a 0640.
     """
     for racine, _dossiers, fichiers in os.walk(dossier):
+        os.chmod(racine, 0o755)
+        os.chown(racine, -1, int(gid))
         for nom in fichiers:
             if not _est_fichier_base(nom):
                 continue
@@ -3373,6 +3378,9 @@ def _executeur_copie(config):
 
 def _partager_lecture_hote(dossier, gid):
     for racine, _dossiers, fichiers in os.walk(dossier):
+        os.chmod(racine, 0o755)
+        if os.stat(racine).st_gid != gid:
+            os.chown(racine, -1, gid)
         for nom in fichiers:
             if not nom.lower().endswith(
                 (
@@ -3973,6 +3981,10 @@ def _executer_bascule(config, runner=None, verifieur=None):
         if restaurer:
             restaurer_cible(config, rollback_dir)
         remettre_canaux()
+        try:
+            partager_bases_lecture(config)
+        except Exception as exc:  # pragma: no cover - filet de retour arriere
+            log(f"rollback: partage en lecture des bases impossible: {exc}")
 
     # 1. Sauvegardes automatiques des deux côtés avant toute écriture.
     # Une version arrêtée n'a pas de conteneur pour relire les fichiers 0600
@@ -4056,7 +4068,6 @@ def _executer_bascule(config, runner=None, verifieur=None):
     compteurs_avant = {}
     unions_attendues = {}
     fichiers_avant = {}
-    notes_empreintes = []
     module_empreintes = _charger_module_empreintes(config)
     empreintes_avant = None
     if module_empreintes is None:
@@ -4392,10 +4403,6 @@ def _executer_bascule(config, runner=None, verifieur=None):
     except Exception as exc:
         log(f"verification apres demarrage impossible: {exc}")
         erreurs.append(f"Vérification après démarrage impossible : {exc}")
-    for note in notes_empreintes:
-        if note not in avertissements:
-            avertissements.append(note)
-            log("avertissement: " + note)
     if erreurs:
         # Retour arrière : arrêt de la cible, restauration de ses données,
         # puis remise des deux canaux dans leur état d'avant la bascule.
