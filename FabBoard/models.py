@@ -546,6 +546,11 @@ def migrate_db():
         c.execute("ALTER TABLE theme ADD COLUMN style TEXT DEFAULT 'pundus'")
         c.execute("UPDATE theme SET style = 'pundus' WHERE style IS NULL OR style = ''")
         print('[FabBoard] Migration : colonne style ajoutée à theme (pundus par défaut)')
+    else:
+        # Les bases de la refonte 3.49–3.50 portaient style='refonte' (un seul
+        # skin). Elles basculent sur le skin Pundus ; un choix explicite
+        # 'classique' enregistré via les réglages est conservé.
+        c.execute("UPDATE theme SET style = 'pundus' WHERE style IS NULL OR style = '' OR style = 'refonte'")
 
     # Migration : ajouter le widget 'image' s'il n'existe pas
     if c.execute("SELECT COUNT(*) FROM widgets_disponibles WHERE code = 'image'").fetchone()[0] == 0:

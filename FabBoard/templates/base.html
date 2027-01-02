@@ -34,7 +34,7 @@
     <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/favicon.png') }}">
     <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/favicon.png') }}">
 </head>
-<body class="{% block body_class %}{% endblock %}{% if page != 'dashboard' %} fb-page{% endif %}">
+<body class="{% block body_class %}{% endblock %}{% if page != 'dashboard' %} fb-page{% endif %}" data-fb-skin="pundus" data-fb-theme="clair">
 {# Bandeau partagé : visible seulement en mode secours (fournisseur SSO muet). #}
 {% include "fabsuite_sso/bandeau.html" %}
     

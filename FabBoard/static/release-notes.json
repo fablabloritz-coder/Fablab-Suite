@@ -1,6 +1,19 @@
 {
   "history": [
     {
+      "version": "3.51.0",
+      "date": "2027-01-02",
+      "title": "Skin Pundus et variables à trois niveaux",
+      "notes": [
+        "Refonte visuelle Pundus : papiers jaune ochre, cartes crème, contours noirs épais à coins arrondis imparfaits, en-têtes en ruban crème, badges colorés à pastille, gros titres manuscrits, grain de papier et mascotte en filigrane discret ; le skin Classique reste sélectionnable dans Paramètres et conserve exactement le rendu de la refonte 3.49–3.50.",
+        "Variables CSS à trois niveaux : thème global (rampes clair/sombre, espacements, tailles, traits, rayons, ombres, typographie, durées, empilement, grain, mascotte), skin Pundus (rôles papier/ruban/badge/ombre) et widget (taille tuile/large/plein/murale, thème clair/sombre et accent de catégorie par data-fond ou par widget) ; la feuille de composants Pundus ne contient aucune couleur ni mesure de composant en dur.",
+        "Deux thèmes complets construits sur les mêmes variables, contrastes texte/fond et texte/panneau vérifiés ≥ 4,5:1 sur les dix catégories dans les deux thèmes ; les dix accents de fond existants restent disponibles et pilotent le fond du widget.",
+        "Toutes les tailles tiennent : petite tuile, large, grand et murale (slide Mural Pundus) ; dégradation propre par requêtes de conteneur (badge et pied masqués, titre et chiffres bornés, hero et filtres Missions repliés) sans débordement mesuré.",
+        "Reprise complète conservée : 18 widgets, groupes de missions Aujourd'hui / Cette semaine / Plus tard, rotation automatique du détail 8 s et défilement, accent de catégorie, polices embarquées Luckiest Guy / Inter Tight / Inter, réglages FabBoard et API /api/theme (champ skin, alias refonte→pundus) ; le skin Pundus est posé dès le HTML serveur pour éviter tout flash Classique au démarrage.",
+        "Vérification : captures Playwright avant/après en mural et petite grille, thèmes clair et sombre, dans docs/captures/2027-01-02-fabboard-pundus-variables ; mesures de débordement nulles, aucune erreur console."
+      ]
+    },
+    {
       "version": "3.50.0",
       "date": "2027-01-01",
       "title": "Âme de la stable, palettes dérivées et Missions sans Service",

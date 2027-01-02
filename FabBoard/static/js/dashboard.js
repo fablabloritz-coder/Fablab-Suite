@@ -323,11 +323,15 @@ async function loadThemeSettings() {
         const response = await apiCall('/api/theme');
         const theme = response.data || {};
 
-        // Un seul skin. Le mode global reste disponible ; chaque widget choisit
-        // ensuite clair ou sombre dans ses propres réglages.
-        document.body.classList.toggle('light-mode', theme.mode === 'light');
-        document.body.classList.toggle('vh-clair', theme.mode === 'light');
-        document.body.classList.toggle('fb-theme-sombre', theme.mode !== 'light');
+        // Thème global clair/sombre et skin sélectionnable (pundus / classique).
+        // Chaque widget choisit ensuite clair ou sombre dans ses propres réglages.
+        const modeSombre = theme.mode !== 'light';
+        const skin = (theme.style === 'classique' || theme.skin === 'classique') ? 'classique' : 'pundus';
+        document.body.dataset.fbSkin = skin;
+        document.body.dataset.fbTheme = modeSombre ? 'sombre' : 'clair';
+        document.body.classList.toggle('light-mode', !modeSombre);
+        document.body.classList.toggle('vh-clair', !modeSombre);
+        document.body.classList.toggle('fb-theme-sombre', modeSombre);
         
         // Appliquer les couleurs personnalisées
         const root = document.documentElement;
@@ -1139,8 +1143,12 @@ function majTailleCellule(cell) {
     const gW = grille.clientWidth || 0;
     const gH = grille.clientHeight || 0;
     let taille = 'tuile';
-    if (cell.dataset.vhVariant === 'plein') taille = 'plein';
-    else if (gW > 0 && gH > 0 && (cell.offsetWidth >= gW * 0.55 || cell.offsetHeight >= gH * 0.55)) taille = 'large';
+    const grandFormat = cell.dataset.vhVariant === 'plein'
+        || (gW > 0 && gH > 0 && (cell.offsetWidth >= gW * 0.55 || cell.offsetHeight >= gH * 0.55));
+    if (grandFormat) {
+        const estMural = grille.closest?.('#dashboard-container')?.dataset.layoutCode === 'mural_pundus';
+        taille = estMural ? 'murale' : (cell.dataset.vhVariant === 'plein' ? 'plein' : 'large');
+    }
     cell.dataset.taille = taille;
 }
 

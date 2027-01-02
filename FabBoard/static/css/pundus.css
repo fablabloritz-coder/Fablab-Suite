@@ -1,0 +1,953 @@
+/* FabBoard — COMPOSANTS DU SKIN PUNDUS
+   ----------------------------------------------------------------------------
+   Tous les sélecteurs sont préfixés par `[data-fb-skin="pundus"]` : le skin
+   Classique (refonte.css) reste intact quand `data-fb-skin="classique"`.
+   Toute valeur visuelle vient de fabboard-tokens.css (niveau thème, skin ou
+   widget). Aucune couleur, taille en px, durée ni rayon en dur ici.
+   ------------------------------------------------------------------------- */
+
+/* ========== PAGE ET FOND DE PAPIER ========== */
+body.dashboard-tv[data-fb-skin="pundus"] {
+    background-color: var(--fb-skin-page-bg) !important;
+    background-image: var(--fb-grain-image) !important;
+    background-size: var(--fb-grain-size) !important;
+    color: var(--fb-skin-page-ink);
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-grid {
+    background: transparent !important;
+    gap: var(--fb-space-4);
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget {
+    padding: calc(var(--fb-space-1) * 1.5) !important;
+}
+
+/* ========== LA CARTE PUNDUS ========== */
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget > .widget[class*="fs-widget-theme-"] {
+    position: relative;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    margin: 0 !important;
+    padding: var(--fb-w-pad) !important;
+    gap: var(--fb-w-gap);
+    overflow: hidden !important;
+    background: var(--fb-p-card) !important;
+    background-image: none !important;
+    color: var(--fb-p-ink) !important;
+    border: var(--fb-w-border) solid var(--fb-p-ink) !important;
+    border-radius: var(--fb-w-radius) !important;
+    box-shadow: var(--fb-w-shadow), inset 0 0 0 var(--fb-skin-border-w-inner) var(--fb-skin-ribbon-bg) !important;
+    font-family: var(--fb-skin-font-body) !important;
+    font-synthesis-weight: none;
+    transition: background-color var(--fb-dur-base) var(--fb-ease-base),
+                color var(--fb-dur-base) var(--fb-ease-base);
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget > .widget[class*="fs-widget-theme-"] > * {
+    position: relative;
+    z-index: var(--fb-z-content);
+    min-width: 0;
+}
+
+/* Coins arrondis imparfaits : jeu fixe de six variantes. */
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-grid > .dashboard-widget:nth-child(6n+2) > .widget { border-radius: var(--fb-radius-b) !important; }
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-grid > .dashboard-widget:nth-child(6n+3) > .widget { border-radius: var(--fb-radius-c) !important; }
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-grid > .dashboard-widget:nth-child(6n+4) > .widget { border-radius: var(--fb-radius-d) !important; }
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-grid > .dashboard-widget:nth-child(6n+5) > .widget { border-radius: var(--fb-radius-e) !important; }
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-grid > .dashboard-widget:nth-child(6n+6) > .widget { border-radius: var(--fb-radius-f) !important; }
+
+/* Grain de papier par-dessus la couleur de catégorie. */
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget > .widget::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: var(--fb-grain-image) !important;
+    background-size: var(--fb-grain-size) !important;
+    opacity: var(--fb-p-grain-opacity) !important;
+    mix-blend-mode: var(--fb-p-grain-blend) !important;
+    pointer-events: none;
+    border-radius: inherit;
+    z-index: var(--fb-z-grain);
+}
+/* Mascotte en filigrane discret, coin bas droit. */
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget > .widget::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: var(--fb-mascot-image);
+    background-repeat: var(--fb-mascot-repeat);
+    background-position: var(--fb-mascot-pos);
+    background-size: var(--fb-mascot-size);
+    opacity: var(--fb-p-mascot-opacity);
+    filter: var(--fb-p-mascot-filter);
+    pointer-events: none;
+    border-radius: inherit;
+    z-index: var(--fb-z-mascot);
+}
+
+/* ========== EN-TÊTE EN RUBAN CRÈME ========== */
+body.dashboard-tv[data-fb-skin="pundus"] .fb-entete,
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions header.missions-widget-entete {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start !important;
+    gap: calc(var(--fb-space-1) * 2) !important;
+    height: var(--fb-w-header-h) !important;
+    min-height: var(--fb-w-header-h) !important;
+    margin: 0 0 var(--fb-w-header-mb) !important;
+    padding: calc(var(--fb-space-1) * 1.5) calc(var(--fb-space-1) * 2.5) !important;
+    box-sizing: border-box;
+    background: var(--fb-skin-ribbon-bg) !important;
+    color: var(--fb-skin-ribbon-ink) !important;
+    border: var(--fb-skin-border-w-inner) solid var(--fb-skin-ribbon-border) !important;
+    border-radius: var(--fb-radius-ribbon) !important;
+    box-shadow: var(--fb-shadow-ribbon) !important;
+    overflow: hidden;
+    min-width: 0;
+    z-index: var(--fb-z-ribbon);
+}
+body.dashboard-tv[data-fb-skin="pundus"] .fb-picto {
+    flex: 0 0 var(--fb-w-picto) !important;
+    width: var(--fb-w-picto) !important;
+    height: var(--fb-w-picto) !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: var(--fb-w-picto-size) !important;
+    line-height: var(--fb-line-tight);
+    color: var(--fb-skin-picto-ink) !important;
+    background: var(--fb-skin-picto-bg) !important;
+    border: var(--fb-skin-border-w-thin) solid var(--fb-skin-ribbon-border) !important;
+    border-radius: var(--fb-radius-sm) !important;
+    box-sizing: border-box;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .fb-titre,
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-widget-titre,
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions h3.missions-widget-entete {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    height: auto !important;
+    font-family: var(--fb-skin-font-title) !important;
+    font-size: var(--fb-w-title-size) !important;
+    font-weight: var(--fb-weight-regular) !important;
+    line-height: var(--fb-line-tight) !important;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: var(--fb-skin-ribbon-ink) !important;
+    text-align: left !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .fb-badge {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--fb-space-1) * 0.75);
+    max-width: 48%;
+    padding: calc(var(--fb-space-1) * 0.75) calc(var(--fb-space-1) * 2.25) !important;
+    box-sizing: border-box;
+    background: var(--fb-skin-badge-bg) !important;
+    color: var(--fb-skin-badge-ink) !important;
+    border: var(--fb-skin-border-w-thin) solid var(--fb-skin-ribbon-border) !important;
+    border-radius: var(--fb-radius-badge) !important;
+    box-shadow: var(--fb-w-row-shadow);
+    font-family: var(--fb-skin-font-ui) !important;
+    font-size: var(--fb-w-badge-size) !important;
+    font-weight: var(--fb-weight-bold);
+    line-height: var(--fb-line-snug);
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .fb-badge::before {
+    content: '';
+    flex: 0 0 var(--fb-size-1);
+    width: var(--fb-size-1);
+    height: var(--fb-size-1);
+    border-radius: var(--fb-radius-pill);
+    background: var(--fb-skin-badge-dot);
+}
+body.dashboard-tv[data-fb-skin="pundus"] .fb-badge:empty { display: none !important; }
+
+/* ========== CORPS, PIED, TYPOGRAPHIE ========== */
+body.dashboard-tv[data-fb-skin="pundus"] .fb-corps {
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--fb-w-gap) !important;
+    overflow: hidden;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .fb-pied {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: calc(var(--fb-space-1) * 2);
+    min-height: 0;
+    margin-top: calc(var(--fb-space-1) * 1.5) !important;
+    padding-top: calc(var(--fb-space-1) * 1.5) !important;
+    border-top: var(--fb-skin-border-w-thin) dashed var(--fb-p-rule) !important;
+    background: transparent !important;
+    color: var(--fb-p-muted) !important;
+    font-family: var(--fb-skin-font-ui) !important;
+    font-size: var(--fb-w-meta-size) !important;
+    font-weight: var(--fb-weight-bold);
+    line-height: var(--fb-line-snug);
+    white-space: nowrap;
+    overflow: hidden;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .fb-texte,
+body.dashboard-tv[data-fb-skin="pundus"] .fb-libelle {
+    font-family: var(--fb-skin-font-ui) !important;
+    color: var(--fb-p-ink) !important;
+    font-size: var(--fb-w-body-size) !important;
+    line-height: var(--fb-line-body);
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .fb-sous,
+body.dashboard-tv[data-fb-skin="pundus"] .fb-meta {
+    color: var(--fb-p-muted) !important;
+    font-family: var(--fb-skin-font-ui) !important;
+    font-size: var(--fb-w-meta-size) !important;
+    line-height: var(--fb-line-snug);
+}
+body.dashboard-tv[data-fb-skin="pundus"] .fb-chiffre {
+    font-family: var(--fb-skin-font-number) !important;
+    font-size: var(--fb-w-number-size) !important;
+    font-weight: var(--fb-weight-regular) !important;
+    line-height: var(--fb-line-tight) !important;
+    letter-spacing: 0.02em;
+    color: var(--fb-p-ink) !important;
+    font-variant-numeric: tabular-nums;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .widget-horloge .horloge-heure,
+body.dashboard-tv[data-fb-skin="pundus"] .widget-timer .timer-value,
+body.dashboard-tv[data-fb-skin="pundus"] .widget-timer .timer-sep,
+body.dashboard-tv[data-fb-skin="pundus"] .widget-timer .timer-termine,
+body.dashboard-tv[data-fb-skin="pundus"] .widget-meteo .meteo-temp,
+body.dashboard-tv[data-fb-skin="pundus"] .widget-fabtrack-missions .hero-value,
+body.dashboard-tv[data-fb-skin="pundus"] .widget-texte-libre .texte-titre {
+    font-family: var(--fb-skin-font-number) !important;
+    font-weight: var(--fb-weight-regular) !important;
+    letter-spacing: 0.02em;
+    color: var(--fb-p-ink) !important;
+    line-height: var(--fb-line-tight);
+}
+body.dashboard-tv[data-fb-skin="pundus"] .widget-horloge .horloge-heure {
+    font-size: var(--fb-w-number-size) !important;
+    white-space: nowrap;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .widget-horloge .horloge-date {
+    color: var(--fb-p-ink) !important;
+    font-family: var(--fb-skin-font-ui) !important;
+    font-size: var(--fb-w-meta-size) !important;
+    font-weight: var(--fb-weight-bold);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .widget-horloge .horloge-info {
+    color: var(--fb-p-muted) !important;
+    font-family: var(--fb-skin-font-ui) !important;
+    font-size: var(--fb-w-meta-size) !important;
+    font-weight: var(--fb-weight-bold);
+}
+
+/* ========== COMPOSANTS COMMUNS ========== */
+body.dashboard-tv[data-fb-skin="pundus"] .fb-vide,
+body.dashboard-tv[data-fb-skin="pundus"] .widget-empty {
+    color: var(--fb-p-muted) !important;
+    background: transparent !important;
+    font-family: var(--fb-skin-font-ui) !important;
+    font-size: var(--fb-w-body-size) !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .fb-vide .bi,
+body.dashboard-tv[data-fb-skin="pundus"] .widget-empty .bi {
+    color: var(--fb-p-ink) !important;
+    font-size: var(--fb-size-9) !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .fb-vide strong,
+body.dashboard-tv[data-fb-skin="pundus"] .widget-empty p,
+body.dashboard-tv[data-fb-skin="pundus"] .fb-vide p {
+    color: var(--fb-p-ink) !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .fb-vide small,
+body.dashboard-tv[data-fb-skin="pundus"] .widget-empty small {
+    color: var(--fb-p-muted) !important;
+    font-size: var(--fb-w-meta-size) !important;
+}
+
+/* Lignes et cartes intérieures : papier crème, contour encre, petit relief. */
+body.dashboard-tv[data-fb-skin="pundus"] .fb-ligne,
+body.dashboard-tv[data-fb-skin="pundus"] .fb-liste .fb-ligne:nth-child(even),
+body.dashboard-tv[data-fb-skin="pundus"] .widget-imprimantes .printer-card,
+body.dashboard-tv[data-fb-skin="pundus"] .widget-fabtrack-machines .machine-card,
+body.dashboard-tv[data-fb-skin="pundus"] .widget-fabtrack-stats .type-row,
+body.dashboard-tv[data-fb-skin="pundus"] .widget-fabtrack-conso .activite-item,
+body.dashboard-tv[data-fb-skin="pundus"] .widget-activites .activite-item {
+    background: var(--fb-p-inner) !important;
+    color: var(--fb-p-inner-ink) !important;
+    border: var(--fb-skin-border-w-thin) solid var(--fb-p-ink) !important;
+    border-radius: var(--fb-radius-sm) !important;
+    box-shadow: var(--fb-w-row-shadow);
+    padding: var(--fb-w-row-pad) !important;
+    margin-bottom: calc(var(--fb-space-1) * 1.5);
+    min-width: 0;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .fb-ligne .fb-texte,
+body.dashboard-tv[data-fb-skin="pundus"] .fb-ligne .fb-libelle,
+body.dashboard-tv[data-fb-skin="pundus"] .projeter .fb-texte,
+body.dashboard-tv[data-fb-skin="pundus"] .widget-fabtrack-stats .type-name,
+body.dashboard-tv[data-fb-skin="pundus"] .widget-fabtrack-conso .activite-titre,
+body.dashboard-tv[data-fb-skin="pundus"] .widget-activites .activite-titre,
+body.dashboard-tv[data-fb-skin="pundus"] .widget-imprimantes .printer-name,
+body.dashboard-tv[data-fb-skin="pundus"] .widget-fabtrack-machines .machine-name {
+    color: var(--fb-p-inner-ink) !important;
+    font-family: var(--fb-skin-font-ui) !important;
+    font-size: var(--fb-w-body-size) !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .fb-ligne .fb-sous,
+body.dashboard-tv[data-fb-skin="pundus"] .fb-ligne .fb-meta,
+body.dashboard-tv[data-fb-skin="pundus"] .widget-fabtrack-conso .activite-meta,
+body.dashboard-tv[data-fb-skin="pundus"] .widget-activites .activite-meta,
+body.dashboard-tv[data-fb-skin="pundus"] .widget-imprimantes .printer-progress-text,
+body.dashboard-tv[data-fb-skin="pundus"] .widget-fabtrack-stats .total-row {
+    color: var(--fb-p-muted) !important;
+    font-family: var(--fb-skin-font-ui) !important;
+    font-size: var(--fb-w-meta-size) !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .widget-fabtrack-stats .total-row {
+    border-top: var(--fb-skin-border-w-thin) dashed var(--fb-p-rule) !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .fb-table {
+    color: var(--fb-p-ink) !important;
+    font-family: var(--fb-skin-font-ui) !important;
+    font-size: var(--fb-w-body-size) !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .fb-table th {
+    color: var(--fb-p-muted) !important;
+    border-bottom: var(--fb-skin-border-w-thin) solid var(--fb-p-rule) !important;
+    font-size: var(--fb-w-meta-size) !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .fb-table td {
+    border-bottom: var(--fb-skin-border-w-thin) solid var(--fb-p-rule) !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .fb-table tbody tr:nth-child(even) {
+    background: var(--fb-p-inner) !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .fb-sens,
+body.dashboard-tv[data-fb-skin="pundus"] .badge,
+body.dashboard-tv[data-fb-skin="pundus"] .fb-pastille {
+    border-radius: var(--fb-radius-badge) !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .fb-sens {
+    border: var(--fb-skin-border-w-thin) solid var(--fb-p-ink) !important;
+    font-family: var(--fb-skin-font-ui) !important;
+    font-weight: var(--fb-weight-bold);
+}
+body.dashboard-tv[data-fb-skin="pundus"] .widget-imprimantes .badge,
+body.dashboard-tv[data-fb-skin="pundus"] .widget-fabtrack-machines .badge,
+body.dashboard-tv[data-fb-skin="pundus"] .widget-fabtrack-conso .activite-badge,
+body.dashboard-tv[data-fb-skin="pundus"] .widget-fabtrack-dependances .dep-badge {
+    border: var(--fb-skin-border-w-thin) solid var(--fb-p-ink) !important;
+    font-family: var(--fb-skin-font-ui) !important;
+    font-weight: var(--fb-weight-bold);
+}
+
+/* ========== HORLOGE ========== */
+body.dashboard-tv[data-fb-skin="pundus"] .widget-horloge .horloge-bg { display: none !important; }
+body.dashboard-tv[data-fb-skin="pundus"] .widget-horloge .horloge-separateur { display: none; }
+
+/* ========== TIMER ========== */
+body.dashboard-tv[data-fb-skin="pundus"] .widget-timer .timer-content {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--fb-w-gap);
+    overflow: hidden;
+    text-align: center;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .widget-timer .timer-display {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: calc(var(--fb-space-1) * 2);
+    max-width: 100%;
+    min-width: 0;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .widget-timer .timer-unit {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 0;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .widget-timer .timer-value {
+    font-size: var(--fb-w-number-size) !important;
+    font-variant-numeric: tabular-nums;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .widget-timer .timer-sep {
+    font-size: var(--fb-w-number-size) !important;
+    color: var(--fb-p-muted) !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .widget-timer .timer-label,
+body.dashboard-tv[data-fb-skin="pundus"] .widget-timer .timer-target-date,
+body.dashboard-tv[data-fb-skin="pundus"] .widget-timer .timer-termine-texte {
+    color: var(--fb-p-muted) !important;
+    font-family: var(--fb-skin-font-ui) !important;
+    font-size: var(--fb-w-meta-size) !important;
+    font-weight: var(--fb-weight-bold);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .widget-timer .timer-termine {
+    font-size: var(--fb-w-number-size) !important;
+    color: var(--fb-p-ink) !important;
+}
+
+/* ========== COMPTEURS ========== */
+body.dashboard-tv[data-fb-skin="pundus"] .widget-compteurs .fb-grille--compteurs {
+    gap: var(--fb-w-gap) !important;
+    min-width: 0;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .widget-compteurs .fb-bloc,
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget[data-taille="large"] .widget-compteurs .fb-bloc,
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget[data-taille="plein"] .widget-compteurs .fb-bloc,
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget[data-taille="murale"] .widget-compteurs .fb-bloc {
+    background: var(--fb-p-inner) !important;
+    color: var(--fb-p-inner-ink) !important;
+    border: var(--fb-skin-border-w-thin) solid var(--fb-p-ink) !important;
+    border-radius: var(--fb-radius-sm) !important;
+    box-shadow: var(--fb-w-row-shadow);
+    padding: var(--fb-w-row-pad) !important;
+    min-width: 0;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .widget-compteurs .fb-bloc .fb-chiffre {
+    font-size: min(var(--fb-size-9), 9cqw, 24cqh) !important;
+    color: var(--fb-p-inner-ink) !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget[data-taille="large"] .widget-compteurs .fb-bloc .fb-chiffre,
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget[data-taille="plein"] .widget-compteurs .fb-bloc .fb-chiffre,
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget[data-taille="murale"] .widget-compteurs .fb-bloc .fb-chiffre {
+    font-size: min(var(--fb-size-12), 9cqw, 34cqh) !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .widget-compteurs .fb-bloc .fb-pastille {
+    background: var(--fb-skin-badge-bg) !important;
+    border: var(--fb-skin-border-w-thin) solid var(--fb-p-ink) !important;
+    width: var(--fb-size-3) !important;
+    height: var(--fb-size-3) !important;
+    flex-basis: var(--fb-size-3) !important;
+}
+
+/* ========== MÉTÉO ========== */
+body.dashboard-tv[data-fb-skin="pundus"] .widget-meteo .meteo-container { min-height: 0; min-width: 0; }
+body.dashboard-tv[data-fb-skin="pundus"] .widget-meteo .meteo-temp {
+    font-size: var(--fb-w-number-size) !important;
+    white-space: nowrap;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .widget-meteo .meteo-icon {
+    font-size: min(var(--fb-size-10), 12cqw, 22cqh) !important;
+    line-height: var(--fb-line-tight);
+}
+body.dashboard-tv[data-fb-skin="pundus"] .widget-meteo .meteo-description {
+    color: var(--fb-p-ink) !important;
+    font-family: var(--fb-skin-font-ui) !important;
+    font-size: var(--fb-w-body-size) !important;
+    font-weight: var(--fb-weight-bold);
+}
+body.dashboard-tv[data-fb-skin="pundus"] .widget-meteo .meteo-details {
+    color: var(--fb-p-muted) !important;
+    font-family: var(--fb-skin-font-ui) !important;
+    font-size: var(--fb-w-meta-size) !important;
+}
+
+/* ========== MISSIONS : PANNEAU OCHRE, CARTES CRÈME, VOLET DÉTAIL ========== */
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget.widget-fabtrack-missions {
+    background: var(--fb-p-card) !important;
+    color: var(--fb-p-ink) !important;
+    padding: var(--fb-w-pad) !important;
+    gap: var(--fb-w-gap) !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-compteurs-zone {
+    flex: 0 0 auto;
+    padding: 0 0 calc(var(--fb-space-1) * 1.5) !important;
+    border-bottom: var(--fb-skin-border-w-thin) dashed var(--fb-p-rule) !important;
+    background: transparent !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-resume {
+    gap: calc(var(--fb-space-1) * 1.5) !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-corps {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 0 !important;
+    gap: var(--fb-w-gap) !important;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-section {
+    background: transparent !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    color: var(--fb-p-ink) !important;
+    min-width: 0;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-section-entete {
+    color: var(--fb-p-ink) !important;
+    font-family: var(--fb-skin-font-ui) !important;
+    font-size: var(--fb-w-meta-size) !important;
+    font-weight: var(--fb-weight-bold);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: calc(var(--fb-space-1) * 1.5) !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-section-entete .missions-compte {
+    background: var(--fb-p-ink) !important;
+    color: var(--fb-p-card) !important;
+    border-radius: var(--fb-radius-badge) !important;
+    font-family: var(--fb-skin-font-ui) !important;
+    font-weight: var(--fb-weight-bold);
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-groupe {
+    gap: calc(var(--fb-space-1) * 1.5);
+    margin-bottom: var(--fb-w-gap);
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-groupe-entete {
+    color: var(--fb-p-ink) !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-groupe-entete .fs-pill.pill-service {
+    background: var(--fb-skin-badge-bg) !important;
+    color: var(--fb-skin-badge-ink) !important;
+    border: var(--fb-skin-border-w-thin) solid var(--fb-p-ink) !important;
+    border-radius: var(--fb-radius-badge) !important;
+}
+
+/* Bandeau héros : grand chiffre manuscrit + libellé sur carton crème. */
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .hero {
+    background: var(--fb-p-inner) !important;
+    color: var(--fb-p-inner-ink) !important;
+    border: var(--fb-skin-border-w-thin) solid var(--fb-p-ink) !important;
+    border-radius: var(--fb-radius-ribbon) !important;
+    box-shadow: var(--fb-w-row-shadow);
+    padding: calc(var(--fb-space-1) * 2) calc(var(--fb-space-1) * 3) !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .hero-value {
+    font-size: min(var(--fb-size-11), 18cqw, 32cqh) !important;
+    color: var(--fb-p-inner-ink) !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .hero-label {
+    color: var(--fb-p-inner-ink) !important;
+    font-family: var(--fb-skin-font-ui) !important;
+    font-size: var(--fb-w-body-size) !important;
+    font-weight: var(--fb-weight-bold);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+/* Missions chaudes et lignes : cartes crème à contour encre et liseré de service. */
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-chaud-banniere,
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-table tr.js-mission-ligne {
+    background: var(--fb-p-inner) !important;
+    color: var(--fb-p-inner-ink) !important;
+    border: var(--fb-skin-border-w-thin) solid var(--fb-p-ink) !important;
+    border-left: var(--fb-skin-border-w-inner) solid var(--mission-couleur, var(--fb-p-ink)) !important;
+    border-radius: var(--fb-radius-sm) !important;
+    box-shadow: var(--fb-w-row-shadow);
+    padding: var(--fb-w-row-pad) !important;
+    margin-bottom: calc(var(--fb-space-1) * 1.5);
+    min-width: 0;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-chaud-banniere .mission-titre,
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-table .titre,
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .mission-chaud-banniere .mission-titre a {
+    color: var(--fb-p-inner-ink) !important;
+    font-family: var(--fb-skin-font-ui) !important;
+    font-weight: var(--fb-weight-bold);
+    font-size: var(--fb-w-body-size) !important;
+    line-height: var(--fb-line-snug);
+    overflow-wrap: anywhere;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .mission-chaud-banniere .mission-desc,
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .mission-chaud-banniere .mission-etape,
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-table .desc,
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-table .etape,
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-table td {
+    color: var(--fb-p-muted) !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-table {
+    border-collapse: separate;
+    border-spacing: 0 calc(var(--fb-space-1) * 1.5);
+    width: 100%;
+    table-layout: auto;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-table th {
+    color: var(--fb-p-muted) !important;
+    border-bottom: var(--fb-skin-border-w-thin) dashed var(--fb-p-rule) !important;
+    font-family: var(--fb-skin-font-ui) !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-table td {
+    border-bottom: 0 !important;
+    vertical-align: middle;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-table tbody tr:nth-child(even) {
+    background: var(--fb-p-inner) !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-table .titre-ligne {
+    min-width: 0;
+    gap: var(--fb-space-2);
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-table .etape .etape-texte {
+    color: var(--fb-p-muted) !important;
+}
+
+/* Pastilles : contour encre, pastille ronde colorée, texte lisible. */
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .fs-pill,
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-dependances .dep-pill-etat,
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-dependances .dep-pill-cat {
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--fb-space-1) * 0.75);
+    max-width: 100%;
+    box-sizing: border-box;
+    border: var(--fb-skin-border-w-thin) solid var(--fb-p-ink) !important;
+    border-radius: var(--fb-radius-badge) !important;
+    font-family: var(--fb-skin-font-ui) !important;
+    font-weight: var(--fb-weight-bold);
+    line-height: var(--fb-line-tight);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    box-shadow: var(--fb-stroke-1) var(--fb-stroke-1) var(--fb-space-0) var(--fb-p-ink);
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .fs-pill .bi {
+    color: var(--pill-dot, var(--pill-fg, var(--fb-p-ink))) !important;
+}
+
+/* Volet détail : grande fiche crème à droite, titre manuscrit, blocs séparés. */
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-detail {
+    background: var(--fb-p-inner) !important;
+    color: var(--fb-p-inner-ink) !important;
+    border: var(--fb-skin-border-w-thin) solid var(--fb-p-ink) !important;
+    border-radius: var(--fb-radius-ribbon) !important;
+    box-shadow: var(--fb-w-row-shadow);
+    padding: var(--fb-w-row-pad) !important;
+    min-width: 0;
+    overflow: hidden;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-detail-entete {
+    border-bottom: var(--fb-skin-border-w-thin) dashed var(--fb-p-rule) !important;
+    padding-bottom: calc(var(--fb-space-1) * 1.5);
+    color: var(--fb-p-muted) !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-detail-eyebrow {
+    color: var(--fb-p-muted) !important;
+    font-family: var(--fb-skin-font-ui) !important;
+    font-size: var(--fb-w-meta-size) !important;
+    font-weight: var(--fb-weight-bold);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-detail-compteur {
+    background: var(--fb-p-ink) !important;
+    color: var(--fb-p-inner) !important;
+    border-radius: var(--fb-radius-badge) !important;
+    font-family: var(--fb-skin-font-ui) !important;
+    font-size: var(--fb-w-meta-size) !important;
+    font-weight: var(--fb-weight-bold);
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-detail-titre {
+    color: var(--fb-p-inner-ink) !important;
+    font-family: var(--fb-skin-font-title) !important;
+    font-size: var(--fb-w-detail-title-size) !important;
+    font-weight: var(--fb-weight-regular) !important;
+    line-height: var(--fb-line-snug) !important;
+    letter-spacing: 0.02em;
+    overflow-wrap: anywhere;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-detail-meta {
+    gap: calc(var(--fb-space-1) * 1.25) !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-detail-bloc {
+    background: transparent !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    color: var(--fb-p-inner-ink) !important;
+    padding: 0 !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-detail-label {
+    color: var(--fb-p-muted) !important;
+    font-family: var(--fb-skin-font-ui) !important;
+    font-size: var(--fb-w-meta-size) !important;
+    font-weight: var(--fb-weight-bold);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-detail-bloc p,
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-detail-auteur-nom {
+    color: var(--fb-p-inner-ink) !important;
+    font-family: var(--fb-skin-font-body) !important;
+    font-size: var(--fb-w-body-size) !important;
+    line-height: var(--fb-line-body);
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-detail-progression {
+    background: var(--fb-p-card) !important;
+    border: var(--fb-skin-border-w-thin) solid var(--fb-p-ink) !important;
+    border-radius: var(--fb-radius-badge) !important;
+    height: var(--fb-size-2) !important;
+    overflow: hidden;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-detail-barre {
+    background: var(--fb-p-ink) !important;
+    height: 100%;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-detail-vide {
+    color: var(--fb-p-muted) !important;
+    font-family: var(--fb-skin-font-ui) !important;
+}
+
+/* Filtres de service : pastille encre quand actif. */
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-filtre-pastille {
+    background: var(--fb-p-inner) !important;
+    color: var(--fb-p-inner-ink) !important;
+    border: var(--fb-skin-border-w-thin) solid var(--fb-p-ink) !important;
+    border-radius: var(--fb-radius-badge) !important;
+    font-family: var(--fb-skin-font-ui) !important;
+    font-weight: var(--fb-weight-bold);
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-filtre-pastille[aria-pressed="true"] {
+    background: var(--fb-p-ink) !important;
+    color: var(--fb-p-inner) !important;
+}
+
+/* ========== DÉPENDANCES ========== */
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-dependances .dep-groupe,
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-dependances .dep-mission-pundus {
+    background: var(--fb-p-inner) !important;
+    color: var(--fb-p-inner-ink) !important;
+    border: var(--fb-skin-border-w-thin) solid var(--fb-p-ink) !important;
+    border-left: var(--fb-skin-border-w-inner) solid var(--service-color, var(--fb-p-ink)) !important;
+    border-radius: var(--fb-radius-sm) !important;
+    box-shadow: var(--fb-w-row-shadow);
+    padding: var(--fb-w-row-pad) !important;
+    margin-bottom: calc(var(--fb-space-1) * 1.5);
+    min-width: 0;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-dependances .dep-groupe-titre,
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-dependances .dep-titre-pundus,
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-dependances .dep-titre {
+    color: var(--fb-p-inner-ink) !important;
+    font-family: var(--fb-skin-font-ui) !important;
+    font-weight: var(--fb-weight-bold);
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-dependances .dep-titre-pundus {
+    font-size: var(--fb-w-body-size) !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-dependances .dep-meta-pundus,
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-dependances .dep-plus-pundus,
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-dependances .dep-sous-titre {
+    color: var(--fb-p-muted) !important;
+    font-family: var(--fb-skin-font-ui) !important;
+    font-size: var(--fb-w-meta-size) !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-dependances .dep-service-icone {
+    background: var(--fb-p-ink) !important;
+    color: var(--fb-p-inner) !important;
+    border: var(--fb-skin-border-w-thin) solid var(--fb-p-ink) !important;
+    border-radius: var(--fb-radius-xs) !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-dependances .dep-en-avant {
+    background: var(--fb-skin-badge-bg) !important;
+    color: var(--fb-skin-badge-ink) !important;
+    border: var(--fb-skin-border-w-thin) solid var(--fb-p-ink) !important;
+    border-radius: var(--fb-radius-badge) !important;
+    font-family: var(--fb-skin-font-ui) !important;
+    font-weight: var(--fb-weight-bold);
+}
+
+/* ========== DÉPASSEMENTS, ACTIVITÉS, MENUS ========== */
+body.dashboard-tv[data-fb-skin="pundus"] .widget-fabtrack-depassements .dep-item {
+    background: var(--fb-p-inner) !important;
+    color: var(--fb-p-inner-ink) !important;
+    border: var(--fb-skin-border-w-thin) solid var(--fb-p-ink) !important;
+    border-left: var(--fb-skin-border-w-inner) solid var(--fb-rouge, var(--fb-p-ink)) !important;
+    border-radius: var(--fb-radius-sm) !important;
+    box-shadow: var(--fb-w-row-shadow);
+    padding: var(--fb-w-row-pad) !important;
+    margin-bottom: calc(var(--fb-space-1) * 1.5);
+    font-family: var(--fb-skin-font-ui) !important;
+    font-size: var(--fb-w-body-size) !important;
+    min-width: 0;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .widget-fabtrack-depassements .dep-item.est-jaune {
+    border-left-color: var(--fb-jaune, var(--fb-p-ink)) !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .widget-fabtrack-depassements .dep-meta {
+    color: var(--fb-p-muted) !important;
+    font-family: var(--fb-skin-font-ui) !important;
+    font-size: var(--fb-w-meta-size) !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .widget-pretgo-menus .pm-grid {
+    gap: calc(var(--fb-space-1) * 1.5) !important;
+    min-width: 0;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .widget-pretgo-menus .pm-day {
+    background: var(--fb-p-inner) !important;
+    color: var(--fb-p-inner-ink) !important;
+    border: var(--fb-skin-border-w-thin) solid var(--fb-p-ink) !important;
+    border-radius: var(--fb-radius-sm) !important;
+    box-shadow: var(--fb-w-row-shadow);
+    overflow: hidden !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .widget-pretgo-menus .pm-day-head {
+    background: var(--fb-p-card) !important;
+    color: var(--fb-p-ink) !important;
+    border-bottom: var(--fb-skin-border-w-thin) solid var(--fb-p-ink) !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .widget-pretgo-menus .pm-day.is-today .pm-day-head {
+    background: var(--fb-skin-badge-bg) !important;
+    color: var(--fb-skin-badge-ink) !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .widget-pretgo-menus .pm-weekday,
+body.dashboard-tv[data-fb-skin="pundus"] .widget-pretgo-menus .pm-date,
+body.dashboard-tv[data-fb-skin="pundus"] .widget-pretgo-menus .pm-service-title,
+body.dashboard-tv[data-fb-skin="pundus"] .widget-pretgo-menus .pm-meal,
+body.dashboard-tv[data-fb-skin="pundus"] .widget-pretgo-menus .pm-foot {
+    color: var(--fb-p-inner-ink) !important;
+    font-family: var(--fb-skin-font-ui) !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .widget-pretgo-menus .pm-date,
+body.dashboard-tv[data-fb-skin="pundus"] .widget-pretgo-menus .pm-foot {
+    color: var(--fb-p-muted) !important;
+    font-size: var(--fb-w-meta-size) !important;
+}
+
+/* ========== TEXTES, MÉDIAS, PAGE WEB ========== */
+body.dashboard-tv[data-fb-skin="pundus"] .widget-texte-libre .texte-container { color: var(--fb-p-ink) !important; }
+body.dashboard-tv[data-fb-skin="pundus"] .widget-texte-libre .texte-titre {
+    color: var(--fb-p-ink) !important;
+    font-size: var(--fb-w-detail-title-size) !important;
+    line-height: var(--fb-line-snug) !important;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .widget-texte-libre .texte-contenu {
+    color: var(--fb-p-ink) !important;
+    font-family: var(--fb-skin-font-body) !important;
+    font-size: var(--fb-w-body-size) !important;
+    line-height: var(--fb-line-body);
+}
+body.dashboard-tv[data-fb-skin="pundus"] .widget-image .fb-image-cadre,
+body.dashboard-tv[data-fb-skin="pundus"] .widget-gif .fb-image-cadre,
+body.dashboard-tv[data-fb-skin="pundus"] .widget-video .fb-corps {
+    border-radius: var(--fb-radius-sm) !important;
+    overflow: hidden;
+}
+body.dashboard-tv[data-fb-skin="pundus"] .widget-webpage,
+body.dashboard-tv[data-fb-skin="pundus"] .widget-empty {
+    background: var(--fb-p-card) !important;
+    color: var(--fb-p-ink) !important;
+    border: var(--fb-w-border) solid var(--fb-p-ink) !important;
+    border-radius: var(--fb-w-radius) !important;
+    box-shadow: var(--fb-w-shadow), inset 0 0 0 var(--fb-skin-border-w-inner) var(--fb-skin-ribbon-bg) !important;
+}
+
+/* ========== DÉGRADATION PROPRE : ÉTROIT ET BAS ========== */
+@container fb-carte (max-width: 420px) {
+    body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget > .widget[class*="fs-widget-theme-"] {
+        padding: calc(var(--fb-space-1) * 2.5) !important;
+    }
+    body.dashboard-tv[data-fb-skin="pundus"] .fb-entete,
+    body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions header.missions-widget-entete {
+        height: auto !important;
+        min-height: var(--fb-size-9) !important;
+        padding: calc(var(--fb-space-1) * 1.25) calc(var(--fb-space-1) * 2) !important;
+        gap: calc(var(--fb-space-1) * 1.25) !important;
+    }
+    body.dashboard-tv[data-fb-skin="pundus"] .fb-titre,
+    body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-widget-titre,
+    body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions h3.missions-widget-entete {
+        font-size: min(var(--fb-size-5), 8.5cqw) !important;
+    }
+    body.dashboard-tv[data-fb-skin="pundus"] .fb-badge {
+        display: none !important;
+    }
+    body.dashboard-tv[data-fb-skin="pundus"] .fb-pied {
+        display: none !important;
+    }
+    body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-detail-titre {
+        font-size: min(var(--fb-size-6), 8cqw) !important;
+    }
+    body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-detail-entete {
+        flex-wrap: wrap;
+        gap: var(--fb-space-1);
+    }
+}
+@container fb-carte (max-height: 220px) {
+    body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget > .widget[class*="fs-widget-theme-"] {
+        padding: calc(var(--fb-space-1) * 2) !important;
+        gap: var(--fb-space-1) !important;
+    }
+    body.dashboard-tv[data-fb-skin="pundus"] .fb-entete,
+    body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions header.missions-widget-entete {
+        height: auto !important;
+        min-height: var(--fb-size-9) !important;
+        margin-bottom: var(--fb-space-1) !important;
+        padding: calc(var(--fb-space-1) * 1) calc(var(--fb-space-1) * 2) !important;
+    }
+    body.dashboard-tv[data-fb-skin="pundus"] .fb-picto {
+        flex-basis: var(--fb-size-7) !important;
+        width: var(--fb-size-7) !important;
+        height: var(--fb-size-7) !important;
+        font-size: var(--fb-size-3) !important;
+    }
+    body.dashboard-tv[data-fb-skin="pundus"] .fb-titre,
+    body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-widget-titre,
+    body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions h3.missions-widget-entete {
+        font-size: min(var(--fb-size-5), 7.5cqw) !important;
+    }
+    body.dashboard-tv[data-fb-skin="pundus"] .fb-pied {
+        display: none !important;
+    }
+    body.dashboard-tv[data-fb-skin="pundus"] .widget-meteo .meteo-temp {
+        font-size: min(var(--fb-size-11), 20cqw, 38cqh) !important;
+    }
+    body.dashboard-tv[data-fb-skin="pundus"] .widget-horloge .horloge-heure {
+        font-size: min(var(--fb-size-11), 20cqw, 38cqh) !important;
+    }
+    body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .hero {
+        display: none !important;
+    }
+    body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget .widget-fabtrack-missions .missions-filtres-services {
+        display: none !important;
+    }
+}
+
+/* Mouvement réduit : la rotation et les transitions se figent proprement. */
+@media (prefers-reduced-motion: reduce) {
+    body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget > .widget,
+    body.dashboard-tv[data-fb-skin="pundus"] .dashboard-widget * {
+        transition: none !important;
+        animation-duration: var(--fb-stroke-0) !important;
+    }
+}
+body.dashboard-tv[data-fb-skin="pundus"].anim-reduit .dashboard-widget * {
+    transition: none !important;
+    animation-duration: var(--fb-stroke-0) !important;
+}

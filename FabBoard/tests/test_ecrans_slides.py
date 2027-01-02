@@ -239,6 +239,8 @@ class EcransSlidesTests(unittest.TestCase):
             'css/bootstrap-icons.css',
             'css/bootstrap.min.css',
             'css/dashboard.css',
+            'css/fabboard-tokens.css',
+            'css/pundus.css',
             'css/refonte.css',
             'css/slides.css',
             'css/style.css',

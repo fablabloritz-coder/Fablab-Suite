@@ -1,0 +1,270 @@
+{
+  "mural-clair": {
+    "mesures": {
+      "skin": "",
+      "theme": "",
+      "cartes": [
+        {
+          "code": "fabtrack_missions",
+          "taille": "large",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "horloge",
+          "taille": "tuile",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "meteo",
+          "taille": "tuile",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_dependances",
+          "taille": "tuile",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        }
+      ],
+      "zones": [
+        {
+          "cls": "missions-compteurs-zone",
+          "overflowX": 0,
+          "largeur": 1298,
+          "droite": 1353,
+          "parentDroite": 1376
+        },
+        {
+          "cls": "missions-resume js-missions-resume",
+          "overflowX": 0,
+          "largeur": 1281,
+          "droite": 1345,
+          "parentDroite": 1376
+        }
+      ]
+    },
+    "erreurs": []
+  },
+  "mural-sombre": {
+    "mesures": {
+      "skin": "",
+      "theme": "",
+      "cartes": [
+        {
+          "code": "fabtrack_missions",
+          "taille": "large",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "horloge",
+          "taille": "tuile",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "meteo",
+          "taille": "tuile",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_dependances",
+          "taille": "tuile",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        }
+      ],
+      "zones": [
+        {
+          "cls": "missions-compteurs-zone",
+          "overflowX": 0,
+          "largeur": 1298,
+          "droite": 1353,
+          "parentDroite": 1376
+        },
+        {
+          "cls": "missions-resume js-missions-resume",
+          "overflowX": 0,
+          "largeur": 1281,
+          "droite": 1345,
+          "parentDroite": 1376
+        }
+      ]
+    },
+    "erreurs": []
+  },
+  "petite-clair": {
+    "mesures": {
+      "skin": "",
+      "theme": "",
+      "cartes": [
+        {
+          "code": "fabtrack_missions",
+          "taille": "tuile",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "compteurs",
+          "taille": "tuile",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "horloge",
+          "taille": "tuile",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "meteo",
+          "taille": "tuile",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_stats",
+          "taille": "large",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_dependances",
+          "taille": "large",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "activites",
+          "taille": "large",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "imprimantes",
+          "taille": "large",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        }
+      ],
+      "zones": [
+        {
+          "cls": "missions-compteurs-zone",
+          "overflowX": 0,
+          "largeur": 284,
+          "droite": 322,
+          "parentDroite": 341
+        },
+        {
+          "cls": "missions-resume js-missions-resume",
+          "overflowX": 0,
+          "largeur": 274,
+          "droite": 317,
+          "parentDroite": 341
+        }
+      ]
+    },
+    "erreurs": []
+  },
+  "petite-sombre": {
+    "mesures": {
+      "skin": "",
+      "theme": "",
+      "cartes": [
+        {
+          "code": "fabtrack_missions",
+          "taille": "tuile",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "compteurs",
+          "taille": "tuile",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "horloge",
+          "taille": "tuile",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "meteo",
+          "taille": "tuile",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_stats",
+          "taille": "large",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_dependances",
+          "taille": "large",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "activites",
+          "taille": "large",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "imprimantes",
+          "taille": "large",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        }
+      ],
+      "zones": [
+        {
+          "cls": "missions-compteurs-zone",
+          "overflowX": 0,
+          "largeur": 284,
+          "droite": 322,
+          "parentDroite": 341
+        },
+        {
+          "cls": "missions-resume js-missions-resume",
+          "overflowX": 0,
+          "largeur": 274,
+          "droite": 317,
+          "parentDroite": 341
+        }
+      ]
+    },
+    "erreurs": []
+  }
+}

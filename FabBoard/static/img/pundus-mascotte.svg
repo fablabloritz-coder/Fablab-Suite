@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" fill="none" stroke="#1f1b14" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <!-- Mascotte Pundus : graine-sprout souriante, dessinée au trait épais.
+         Utilisée en filigrane par --fb-mascot-image (opacité et filtre par thème). -->
+    <path d="M120 196 C76 196 48 170 48 132 C48 96 76 74 120 74 C164 74 192 96 192 132 C192 170 164 196 120 196 Z"/>
+    <path d="M120 74 C120 48 104 28 78 22 C76 50 92 70 120 74 Z"/>
+    <path d="M120 74 C122 46 142 24 170 20 C166 50 148 70 120 74 Z"/>
+    <path d="M120 74 L120 46"/>
+    <circle cx="94" cy="126" r="7" fill="#1f1b14" stroke="none"/>
+    <circle cx="146" cy="126" r="7" fill="#1f1b14" stroke="none"/>
+    <path d="M102 154 C110 164 130 164 138 154"/>
+    <path d="M48 136 C30 138 24 124 30 114"/>
+    <path d="M192 136 C210 138 216 124 210 114"/>
+    <path d="M84 198 C90 210 100 214 108 214"/>
+    <path d="M156 198 C150 210 140 214 132 214"/>
+</svg>

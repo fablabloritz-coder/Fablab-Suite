@@ -256,22 +256,22 @@
 
 .timer-bg-countdown {
     background:
-        radial-gradient(circle at 18% 25%, rgba(251, 191, 36, 0.22), transparent 25%),
-        radial-gradient(circle at 78% 80%, rgba(249, 115, 22, 0.18), transparent 28%),
-        linear-gradient(155deg, #1f2937 0%, #0f172a 55%, #111827 100%);
+        radial-gradient(circle at 18% 25%, var(--fb-brut-rgba-23), transparent 25%),
+        radial-gradient(circle at 78% 80%, var(--fb-brut-rgba-6), transparent 28%),
+        linear-gradient(155deg, var(--fb-brut-c-1f2937) 0%, var(--fb-brut-c-0f172a) 55%, var(--fb-brut-c-111827) 100%);
 }
 
 .timer-bg-alert {
     background:
-        repeating-linear-gradient(135deg, rgba(239, 68, 68, 0.08) 0, rgba(239, 68, 68, 0.08) 12px, transparent 12px, transparent 24px),
-        linear-gradient(150deg, #3f0d12 0%, #1f2937 45%, #111827 100%);
+        repeating-linear-gradient(135deg, var(--fb-brut-rgba-24) 0, var(--fb-brut-rgba-24) var(--fb-brut-px-12), transparent var(--fb-brut-px-12), transparent var(--fb-brut-px-24)),
+        linear-gradient(150deg, var(--fb-brut-c-3f0d12) 0%, var(--fb-brut-c-1f2937) 45%, var(--fb-brut-c-111827) 100%);
 }
 
 .timer-bg-image::after {
     content: '';
     position: absolute;
     inset: 0;
-    background: linear-gradient(135deg, rgba(15, 23, 42, 0.7), rgba(2, 6, 23, 0.55));
+    background: linear-gradient(135deg, var(--fb-brut-rgba-25), var(--fb-brut-rgba-26));
 }
 
 .timer-chip {
@@ -279,12 +279,12 @@
     align-items: center;
     gap: 0.35em;
     max-width: 100%;
-    border-radius: 999px;
+    border-radius: var(--fb-brut-px-999);
     padding: 0.15em 0.7em;
-    border: 1px solid rgba(251, 191, 36, 0.32);
-    background: rgba(30, 41, 59, 0.45);
-    color: #fcd34d;
-    font-size: clamp(9px, min(calc(0.68rem * var(--ws, 1)), 2.6cqw, 5cqh), calc(0.9rem * var(--ws, 1)));
+    border: var(--fb-brut-px-1) solid var(--fb-brut-rgba-27);
+    background: var(--fb-brut-rgba-28);
+    color: var(--fb-brut-c-fcd34d);
+    font-size: clamp(var(--fb-brut-px-9), min(calc(0.68rem * var(--ws, 1)), 2.6cqw, 5cqh), calc(0.9rem * var(--ws, 1)));
     letter-spacing: 0.08em;
     text-transform: uppercase;
     line-height: 1.3;
@@ -294,11 +294,11 @@
 }
 
 .widget-timer h3 {
-    font-size: clamp(11px, min(calc(1.1rem * var(--ws, 1)), 6.5cqw, 9.5cqh), calc(1.6rem * var(--ws, 1)));
+    font-size: clamp(var(--fb-brut-px-11), min(calc(1.1rem * var(--ws, 1)), 6.5cqw, 9.5cqh), calc(1.6rem * var(--ws, 1)));
     margin: 0;
     padding: 0;
     border: 0;
-    color: #e2e8f0;
+    color: var(--fb-brut-c-e2e8f0);
     font-weight: 600;
     line-height: 1.15;
     display: flex;
@@ -331,10 +331,10 @@
     max-width: 12rem;
 }
 .timer-display.timer-display--compact .timer-value {
-    font-size: clamp(22px, min(24cqw, 42cqh, calc(96px * var(--ws, 1))), calc(120px * var(--ws, 1)));
+    font-size: clamp(var(--fb-brut-px-22), min(24cqw, 42cqh, calc(var(--fb-brut-px-96) * var(--ws, 1))), calc(var(--fb-brut-px-120) * var(--ws, 1)));
 }
 .timer-display.timer-display--compact .timer-sep {
-    font-size: clamp(18px, min(12cqw, 24cqh, calc(64px * var(--ws, 1))), calc(84px * var(--ws, 1)));
+    font-size: clamp(var(--fb-brut-px-18), min(12cqw, 24cqh, calc(var(--fb-brut-px-64) * var(--ws, 1))), calc(var(--fb-brut-px-84) * var(--ws, 1)));
 }
 
 .timer-termine {
@@ -347,14 +347,14 @@
     min-width: 0;
     padding: clamp(0.15rem, 1.5cqw, 0.6rem);
     box-sizing: border-box;
-    color: #f1f5f9;
+    color: var(--fb-brut-c-f1f5f9);
 }
 .timer-termine .bi {
-    font-size: clamp(18px, min(7cqw, 14cqh, calc(36px * var(--ws, 1))), calc(48px * var(--ws, 1)));
-    color: #fca5a5;
+    font-size: clamp(var(--fb-brut-px-18), min(7cqw, 14cqh, calc(var(--fb-brut-px-36) * var(--ws, 1))), calc(var(--fb-brut-px-48) * var(--ws, 1)));
+    color: var(--fb-brut-c-fca5a5);
 }
 .timer-termine-texte {
-    font-size: clamp(16px, min(7.2cqw, 12cqh, calc(34px * var(--ws, 1))), calc(46px * var(--ws, 1)));
+    font-size: clamp(var(--fb-brut-px-16), min(7.2cqw, 12cqh, calc(var(--fb-brut-px-34) * var(--ws, 1))), calc(var(--fb-brut-px-46) * var(--ws, 1)));
     font-weight: 700;
     line-height: 1.15;
     letter-spacing: -0.01em;
@@ -370,26 +370,26 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    background: rgba(15, 23, 42, 0.55);
-    border: 1px solid rgba(148, 163, 184, 0.22);
-    border-radius: clamp(6px, 1.5cqw, 10px);
+    background: var(--fb-brut-rgba-29);
+    border: var(--fb-brut-px-1) solid var(--fb-brut-rgba-30);
+    border-radius: clamp(var(--fb-brut-px-6), 1.5cqw, var(--fb-brut-px-10));
     padding: clamp(0.15rem, 1.1cqw, 0.35rem) clamp(0.1rem, 1cqw, 0.35rem);
 }
 
 .timer-value {
-    font-size: clamp(14px, min(12cqw, 23cqh, calc(64px * var(--ws, 1))), calc(80px * var(--ws, 1)));
+    font-size: clamp(var(--fb-brut-px-14), min(12cqw, 23cqh, calc(var(--fb-brut-px-64) * var(--ws, 1))), calc(var(--fb-brut-px-80) * var(--ws, 1)));
     font-weight: 700;
     font-variant-numeric: tabular-nums;
     line-height: 1.1;
-    color: #f1f5f9;
+    color: var(--fb-brut-c-f1f5f9);
     max-width: 100%;
 }
 
 .timer-label {
-    font-size: clamp(8px, min(calc(0.65rem * var(--ws, 1)), 3cqw, 5.5cqh), calc(0.85rem * var(--ws, 1)));
+    font-size: clamp(var(--fb-brut-px-8), min(calc(0.65rem * var(--ws, 1)), 3cqw, 5.5cqh), calc(0.85rem * var(--ws, 1)));
     text-transform: uppercase;
     letter-spacing: 0.08em;
-    color: #94a3b8;
+    color: var(--fb-brut-c-94a3b8);
     margin-top: 0.15em;
     line-height: 1.1;
     text-align: center;
@@ -397,17 +397,17 @@
 
 .timer-sep {
     flex: 0 0 auto;
-    font-size: clamp(14px, min(6cqw, 13cqh, calc(48px * var(--ws, 1))), calc(60px * var(--ws, 1)));
+    font-size: clamp(var(--fb-brut-px-14), min(6cqw, 13cqh, calc(var(--fb-brut-px-48) * var(--ws, 1))), calc(var(--fb-brut-px-60) * var(--ws, 1)));
     font-weight: 700;
-    color: #475569;
+    color: var(--fb-brut-c-475569);
     line-height: 1;
     align-self: flex-start;
     padding-top: clamp(0.2rem, 1.6cqw, 0.5rem);
 }
 
 .timer-target-date {
-    font-size: clamp(9px, min(calc(0.75rem * var(--ws, 1)), 3.2cqw, 6cqh), calc(1rem * var(--ws, 1)));
-    color: #64748b;
+    font-size: clamp(var(--fb-brut-px-9), min(calc(0.75rem * var(--ws, 1)), 3.2cqw, 6cqh), calc(1rem * var(--ws, 1)));
+    color: var(--fb-brut-c-64748b);
     line-height: 1.2;
     max-width: 100%;
     overflow-wrap: anywhere;
@@ -418,11 +418,11 @@
     gap: 0.25rem;
 }
 .timer-date-invalide p {
-    font-size: clamp(12px, 3.4cqw, 18px);
+    font-size: clamp(var(--fb-brut-px-12), 3.4cqw, var(--fb-brut-px-18));
 }
 
 .timer-expired .timer-value {
-    color: #f87171;
+    color: var(--fb-brut-c-f87171);
 }
 
 /* Tuiles étroites : quatre cellules et leurs séparateurs ne tiennent pas sur
@@ -444,15 +444,15 @@
     }
 
     .widget-timer .timer-value {
-        font-size: clamp(14px, min(17cqw, 20cqh, calc(64px * var(--ws, 1))), calc(80px * var(--ws, 1)));
+        font-size: clamp(var(--fb-brut-px-14), min(17cqw, 20cqh, calc(var(--fb-brut-px-64) * var(--ws, 1))), calc(var(--fb-brut-px-80) * var(--ws, 1)));
     }
 
     .widget-timer .timer-display.timer-display--compact .timer-value {
-        font-size: clamp(20px, min(25cqw, 30cqh, calc(84px * var(--ws, 1))), calc(104px * var(--ws, 1)));
+        font-size: clamp(var(--fb-brut-px-20), min(25cqw, 30cqh, calc(var(--fb-brut-px-84) * var(--ws, 1))), calc(var(--fb-brut-px-104) * var(--ws, 1)));
     }
 
     .widget-timer .timer-termine-texte {
-        font-size: clamp(15px, min(9cqw, 15cqh, calc(32px * var(--ws, 1))), calc(40px * var(--ws, 1)));
+        font-size: clamp(var(--fb-brut-px-15), min(9cqw, 15cqh, calc(var(--fb-brut-px-32) * var(--ws, 1))), calc(var(--fb-brut-px-40) * var(--ws, 1)));
     }
 }
 
@@ -465,7 +465,7 @@
 
 @container timer (max-height: 170px) {
     .widget-timer h3 {
-        font-size: clamp(10px, min(calc(0.95rem * var(--ws, 1)), 7cqw, 13cqh), calc(1.2rem * var(--ws, 1)));
+        font-size: clamp(var(--fb-brut-px-10), min(calc(0.95rem * var(--ws, 1)), 7cqw, 13cqh), calc(1.2rem * var(--ws, 1)));
     }
 
     .widget-timer .timer-target-date {

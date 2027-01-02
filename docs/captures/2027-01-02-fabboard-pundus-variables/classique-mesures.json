@@ -1,0 +1,136 @@
+{
+  "mural-clair": {
+    "mesures": {
+      "skin": "classique",
+      "theme": "clair",
+      "cartes": [
+        {
+          "code": "fabtrack_missions",
+          "taille": "murale",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "horloge",
+          "taille": "tuile",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "meteo",
+          "taille": "tuile",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_dependances",
+          "taille": "tuile",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        }
+      ],
+      "zones": [
+        {
+          "cls": "missions-compteurs-zone",
+          "overflowX": 0,
+          "largeur": 1306,
+          "droite": 1357,
+          "parentDroite": 1376
+        },
+        {
+          "cls": "missions-resume js-missions-resume",
+          "overflowX": 0,
+          "largeur": 1289,
+          "droite": 1349,
+          "parentDroite": 1376
+        }
+      ]
+    },
+    "erreurs": []
+  },
+  "petite-clair": {
+    "mesures": {
+      "skin": "classique",
+      "theme": "clair",
+      "cartes": [
+        {
+          "code": "fabtrack_missions",
+          "taille": "tuile",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "compteurs",
+          "taille": "tuile",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "horloge",
+          "taille": "tuile",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "meteo",
+          "taille": "tuile",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_stats",
+          "taille": "large",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_dependances",
+          "taille": "large",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "activites",
+          "taille": "large",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "imprimantes",
+          "taille": "large",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        }
+      ],
+      "zones": [
+        {
+          "cls": "missions-compteurs-zone",
+          "overflowX": 0,
+          "largeur": 284,
+          "droite": 322,
+          "parentDroite": 341
+        },
+        {
+          "cls": "missions-resume js-missions-resume",
+          "overflowX": 0,
+          "largeur": 274,
+          "droite": 317,
+          "parentDroite": 341
+        }
+      ]
+    },
+    "erreurs": []
+  }
+}

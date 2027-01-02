@@ -231,6 +231,10 @@ async function loadParametres() {
             if (reponseTheme && reponseTheme.data) theme = { ...theme, ...reponseTheme.data };
         } catch (e) { /* valeurs par défaut */ }
         document.getElementById('param-theme').value = theme.mode === 'light' ? 'light' : 'dark';
+        const skinSelect = document.getElementById('param-skin');
+        if (skinSelect) {
+            skinSelect.value = (theme.style === 'classique' || theme.skin === 'classique') ? 'classique' : 'pundus';
+        }
 
         // Animations Pundus : transition des diapos et mode réduit.
         const transitionSelect = document.getElementById('param-transition-slides');
@@ -423,6 +427,7 @@ async function saveParametres() {
         fablab_name: document.getElementById('param-fablab-name').value.trim(),
         refresh_interval: document.getElementById('param-refresh').value,
         theme: document.getElementById('param-theme').value,
+        skin: document.getElementById('param-skin')?.value || 'pundus',
         transition_slides: document.getElementById('param-transition-slides')?.value || 'fondu',
         animations_reduites: document.getElementById('param-animations-reduites')?.checked ? '1' : '0',
         police_dashboard: (document.getElementById('param-police')?.value
@@ -472,7 +477,7 @@ async function saveParametres() {
             }),
             apiCall('/api/theme', {
                 method: 'PUT',
-                body: JSON.stringify({ mode: params.theme }),
+                body: JSON.stringify({ mode: params.theme, skin: params.skin }),
             }),
             apiCall('/api/parametres/theme', {
                 method: 'PUT',
