@@ -6,6 +6,7 @@ ports +100, environnement beta, refus lisibles, surcouches compose et branchemen
 des deux boutons dans l'interface.
 """
 
+import json
 import os
 import re
 import shlex
@@ -21,6 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 import fabsuite_beta as beta  # noqa: E402
+import fabsuite_fiche as fiche_mod  # noqa: E402
 
 ENV_STABLE = """\
 # Configuration stable de reference
@@ -491,6 +493,102 @@ class ScriptBetaTest(unittest.TestCase):
             with self.subTest(nom=nom):
                 self.assertIn(nom, self.script)
                 self.assertIn(nom, modele)
+
+
+class CanalActifBetaTest(unittest.TestCase):
+    """Installer ou demarrer la beta ne vole pas le canal actif stable."""
+
+    @classmethod
+    def setUpClass(cls):
+        if not shutil.which("bash"):
+            raise unittest.SkipTest("bash absent")
+        cls.script = (ROOT / "fabsuite_beta.sh").read_text(encoding="utf-8")
+        cls.corps = _corps_fonction(cls.script, "ecrire_fiche_beta")
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self._tmp.name)
+        self.beta_dir = self.home / "fablab-suite-beta"
+        self.beta_dir.mkdir()
+        self.env = self.beta_dir / ".env"
+        self.env.write_text(
+            "DOCKER_HOST=unix:///run/snap.docker/docker.sock\n"
+            "FABSUITE_CHANNEL=beta\n"
+            f"INSTALL_DIR={self.beta_dir}\n",
+            encoding="utf-8",
+        )
+        self.marqueur = self.home / "fabsuite-active-channel"
+        self.fiche = self.home / "fabsuite-install-state.json"
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def _ecrire_fiche(self, canal, dossier):
+        donnees = fiche_mod.construire_fiche(
+            {"DOCKER_HOST": "unix:///run/snap.docker/docker.sock"},
+            str(dossier),
+            canal,
+        )
+        fiche_mod.ecrire_fiche(donnees, str(self.fiche))
+
+    def _lancer(self):
+        commande = (
+            f"HOME_DIR={shlex.quote(str(self.home))}\n"
+            f"BETA_DIR={shlex.quote(str(self.beta_dir))}\n"
+            f"BETA_ENV={shlex.quote(str(self.env))}\n"
+            f"SCRIPT_DIR={shlex.quote(str(ROOT))}\n"
+            "log() { printf '[beta] %s\\n' \"$*\"; }\n"
+            + self.corps
+            + "\necrire_fiche_beta\n"
+        )
+        return subprocess.run(
+            ["bash", "-c", commande],
+            capture_output=True, text=True, timeout=30,
+        )
+
+    def test_stable_actif_demarrage_beta_laisse_canal_et_fiche_stable(self):
+        self.marqueur.write_text("stable\n", encoding="utf-8")
+        self._ecrire_fiche("stable", self.home / "fablab-suite")
+        fiche_avant = self.fiche.read_text(encoding="utf-8")
+        resultat = self._lancer()
+        self.assertEqual(resultat.returncode, 0, resultat.stderr)
+        self.assertEqual(self.marqueur.read_text(encoding="utf-8").strip(), "stable")
+        self.assertEqual(self.fiche.read_text(encoding="utf-8"), fiche_avant)
+        self.assertEqual(
+            json.loads(self.fiche.read_text(encoding="utf-8"))["channel"],
+            "stable",
+        )
+        self.assertIn("canal actif inchangé : stable", resultat.stdout)
+
+    def test_fiche_stable_sans_marqueur_reste_active(self):
+        self._ecrire_fiche("stable", self.home / "fablab-suite")
+        fiche_avant = self.fiche.read_text(encoding="utf-8")
+        resultat = self._lancer()
+        self.assertEqual(resultat.returncode, 0, resultat.stderr)
+        self.assertFalse(self.marqueur.exists())
+        self.assertEqual(self.fiche.read_text(encoding="utf-8"), fiche_avant)
+        self.assertIn("canal actif inchangé : stable", resultat.stdout)
+
+    def test_beta_active_demarrage_beta_garde_beta(self):
+        self.marqueur.write_text("beta\n", encoding="utf-8")
+        self._ecrire_fiche("beta", self.beta_dir)
+        resultat = self._lancer()
+        self.assertEqual(resultat.returncode, 0, resultat.stderr)
+        self.assertEqual(self.marqueur.read_text(encoding="utf-8").strip(), "beta")
+        fiche = json.loads(self.fiche.read_text(encoding="utf-8"))
+        self.assertEqual(fiche["channel"], "beta")
+        self.assertEqual(fiche["apps"]["fabhome"]["port"], 3101)
+        self.assertIn("canal actif : beta", resultat.stdout)
+
+    def test_sans_fiche_ni_marqueur_beta_devient_active(self):
+        resultat = self._lancer()
+        self.assertEqual(resultat.returncode, 0, resultat.stderr)
+        self.assertEqual(self.marqueur.read_text(encoding="utf-8").strip(), "beta")
+        self.assertTrue(self.fiche.is_file(), resultat.stdout + resultat.stderr)
+        fiche = json.loads(self.fiche.read_text(encoding="utf-8"))
+        self.assertEqual(fiche["channel"], "beta")
+        self.assertEqual(fiche["install_dir"], str(self.beta_dir))
+        self.assertIn("canal actif : beta", resultat.stdout)
 
 
 class DemonDockerTest(unittest.TestCase):
