@@ -169,6 +169,10 @@ class BasculeBase(unittest.TestCase):
         self.beta = str(self.root / "fablab-suite-beta")
         self.scripts = str(self.root / "fabsuite-installer")
         Path(self.scripts).mkdir(parents=True, exist_ok=True)
+        shutil.copy2(
+            ROOT / "scripts" / "empreintes_bases.py",
+            Path(self.scripts) / "empreintes_bases.py",
+        )
         self.env_stable = str(self.root / "stable.env")
         self.env_beta = str(self.root / "beta.env")
         _ecrire_code(self.stable, {app: 5 for app in SCHEMAS})
@@ -1776,6 +1780,245 @@ class BasculerTest(BasculeBase):
         self.assertTrue((source_uploads / "photo.png").is_file())
         textes = [" ".join(c) for c in journal]
         self.assertTrue(any("fabsuite-ubuntu.sh start" in t for t in textes))
+        self.assertFalse(Path(self.config["marqueur"]).exists())
+
+
+class ControlesPreflightTest(BasculeBase):
+    """Premier lot de contrôles ajoutés au préflight de la bascule."""
+
+    def test_secrets_vides_et_defauts_signales_sans_valeur(self):
+        messages = bascule.controler_secrets_env(
+            {
+                "FLASK_SECRET_KEY": "",
+                "ADMIN_PASSWORD": "1234",
+                "KEYCLOAK_DB_PASSWORD": "keycloak",
+                "FABSUITE_EXPOSITION": "local",
+            },
+            "stable.env",
+        )
+        self.assertEqual(len(messages), 3, messages)
+        self.assertTrue(any("FLASK_SECRET_KEY" in m and "vide" in m for m in messages))
+        self.assertTrue(any("ADMIN_PASSWORD" in m and "défaut" in m for m in messages))
+        self.assertTrue(any("KEYCLOAK_DB_PASSWORD" in m for m in messages))
+        self.assertFalse(any("1234" in m for m in messages))
+        self.assertFalse(any("keycloak" in m.lower() and "KEYCLOAK_DB_PASSWORD" not in m for m in messages))
+
+    def test_preflight_signale_secret_et_affiche_espace_disque_chiffre(self):
+        Path(self.env_stable).write_text(
+            "FABSUITE_EXPOSITION='local'\nFLASK_SECRET_KEY=\nADMIN_PASSWORD=1234\n",
+            encoding="utf-8",
+        )
+        config = dict(
+            self.config,
+            env_source={
+                "FABSUITE_EXPOSITION": "local",
+                "FLASK_SECRET_KEY": "",
+                "ADMIN_PASSWORD": "1234",
+            },
+        )
+        etat = bascule.preflight(config)
+        self.assertTrue(etat["ok"], etat)
+        avertissements = " ".join(etat["avertissements"])
+        self.assertIn("FLASK_SECRET_KEY est vide", avertissements)
+        self.assertIn("ADMIN_PASSWORD utilise encore une valeur par défaut", avertissements)
+        self.assertEqual(len(etat["changements"]["secrets"]), 2)
+        espace = etat["changements"]["espace_disque"]
+        self.assertGreater(espace["besoin_octets"], 0)
+        self.assertTrue(espace["suffisant"])
+        self.assertIn("à copier", espace["message"])
+        self.assertIn("libres sur le serveur", espace["message"])
+
+    def test_espace_disque_insuffisant_refuse_avec_les_chiffres(self):
+        usage = mock.Mock(total=500 * 1024 * 1024, used=450 * 1024 * 1024, free=50 * 1024 * 1024)
+        with mock.patch.object(bascule.shutil, "disk_usage", return_value=usage):
+            etat = bascule.preflight(self.config)
+        self.assertFalse(etat["ok"])
+        erreur = " ".join(etat["errors"])
+        self.assertIn("Espace disque", erreur)
+        self.assertIn("à copier", erreur)
+        self.assertIn("50,0 Mo libres", erreur)
+        self.assertFalse(etat["changements"]["espace_disque"]["suffisant"])
+
+    def test_droits_donnees_regle_dhcpcd_lxd(self):
+        dossier = self.root / "droits"
+        dossier.mkdir()
+        fichier = dossier / "base.db"
+        fichier.write_bytes(b"x")
+        os.chmod(dossier, 0o755)
+        os.chmod(fichier, 0o600)
+        import grp
+        import pwd
+        proprietaire = f"{pwd.getpwuid(os.getuid()).pw_name}:{grp.getgrgid(os.getgid()).gr_name}"
+        attendu = tuple(proprietaire.split(":"))
+        resultat = bascule.controler_droits_donnees(dossier, proprietaire_attendu=attendu)
+        self.assertTrue(resultat["ok"], resultat)
+        self.assertEqual(resultat["elements"], 1)
+        os.chmod(fichier, 0o644)
+        resultat = bascule.controler_droits_donnees(dossier, proprietaire_attendu=attendu)
+        self.assertFalse(resultat["ok"])
+        self.assertIn("644 au lieu de 600", " ".join(resultat["details"]))
+        etat = bascule.preflight(self.config)
+        self.assertTrue(
+            any("dhcpcd:lxd" in m and "755 / 600" in m for m in etat["avertissements"]),
+            etat["avertissements"],
+        )
+
+    def _conteneurs_complets(self, ports_source, ports_cible):
+        conteneurs = []
+        for app in bascule.APPS:
+            conteneurs.append(
+                {
+                    "name": app,
+                    "state": "running",
+                    "ports": f"0.0.0.0:{ports_source[app]}->3000/tcp",
+                }
+            )
+            conteneurs.append(
+                {
+                    "name": app + "-beta",
+                    "state": "running",
+                    "ports": f"0.0.0.0:{ports_cible[app]}->3000/tcp",
+                }
+            )
+        return conteneurs
+
+    def test_conteneurs_bien_presents_et_ports_bien_tenus(self):
+        ports_source = bascule.modes.ports_apps({}, version="stable")
+        ports_cible = bascule.modes.ports_apps({}, version="beta")
+        config = dict(self.config, env_source={}, env_cible={})
+        conteneurs = self._conteneurs_complets(ports_source, ports_cible)
+        resultat = bascule.analyser_conteneurs_bascule(config, conteneurs)
+        self.assertTrue(resultat["ok"], resultat)
+        self.assertEqual(resultat["errors"], [])
+        self.assertEqual(resultat["warnings"], [])
+
+    def test_conflit_de_ports_entre_canaux_refuse(self):
+        config = dict(
+            self.config,
+            env_source={"FABHOME_PORT": "3001"},
+            env_cible={"FABHOME_PORT": "3001"},
+        )
+        resultat = bascule.analyser_conteneurs_bascule(config, [])
+        self.assertFalse(resultat["ok"])
+        self.assertTrue(
+            any("Conflit de ports" in e and "3001" in e and "FabHome" in e for e in resultat["errors"]),
+            resultat["errors"],
+        )
+
+    def test_port_tenu_par_le_mauvais_conteneur_refuse(self):
+        config = dict(
+            self.config,
+            env_source={},
+            env_cible={},
+        )
+        conteneurs = [
+            {"name": "intrus", "state": "running", "ports": "0.0.0.0:3001->3000/tcp"}
+        ]
+        resultat = bascule.analyser_conteneurs_bascule(config, conteneurs)
+        self.assertFalse(resultat["ok"])
+        self.assertTrue(
+            any("tenu" in e and "intrus" in e and "fabhome" in e for e in resultat["errors"]),
+            resultat["errors"],
+        )
+
+    def test_versions_images_incoherentes_refuse(self):
+        ports_source = bascule.modes.ports_apps({}, version="stable")
+        ports_cible = bascule.modes.ports_apps({}, version="beta")
+        config = dict(self.config, env_source={}, env_cible={})
+        conteneurs = self._conteneurs_complets(ports_source, ports_cible)
+        versions_source = {app: "1.0.0" for app in bascule.APPS}
+        resultat = bascule.analyser_versions_images(
+            config,
+            conteneurs,
+            lambda _port, _app: ("2.0.0", ""),
+            versions_source=versions_source,
+            versions_cible=versions_source,
+        )
+        self.assertFalse(resultat["ok"])
+        self.assertTrue(
+            any("incohérente" in e and "2.0.0" in e and "1.0.0" in e for e in resultat["errors"]),
+            resultat["errors"],
+        )
+        resultat_ok = bascule.analyser_versions_images(
+            config,
+            conteneurs,
+            lambda _port, _app: ("1.0.0", ""),
+            versions_source=versions_source,
+            versions_cible=versions_source,
+        )
+        self.assertTrue(resultat_ok["ok"], resultat_ok)
+
+    def test_docker_muet_avertit_sans_refuser(self):
+        config = dict(self.config, conteneurs_bascule=None)
+        with mock.patch.object(bascule, "_conteneurs_bascule", return_value=None):
+            etat = bascule.preflight(config)
+        self.assertTrue(etat["ok"], etat)
+        self.assertTrue(
+            any("Docker n'a pas répondu" in m for m in etat["avertissements"]),
+            etat["avertissements"],
+        )
+
+
+class EmpreintesVerificationTest(BasculeBase):
+    def _runner(self, journal):
+        def runner(commande):
+            journal.append(commande)
+            return 0, "ok"
+        return runner
+
+    def test_empreintes_refusent_une_base_retrecie_de_facon_inattendue(self):
+        avant = {
+            "bases": {
+                "FabHome/fabhome.db": {
+                    "integrite": "ok",
+                    "octets": 2_000_000,
+                    "tables": {"fiches": {"lignes": 2, "colonnes": {"nom": "abc"}}},
+                }
+            }
+        }
+        apres = {
+            "bases": {
+                "FabHome/fabhome.db": {
+                    "integrite": "ok",
+                    "octets": 50_000,
+                    "tables": {"fiches": {"lignes": 2, "colonnes": {"nom": "abc"}}},
+                }
+            }
+        }
+        erreurs, _avert = bascule.comparer_empreintes_bascule(avant, apres)
+        self.assertTrue(
+            any("rétréci de façon inattendue" in e and "FabHome/fabhome.db" in e for e in erreurs),
+            erreurs,
+        )
+
+    def test_contenu_modifie_a_nombre_de_lignes_egal_annule_et_restaure(self):
+        rel, nom = DATA_DIRS["fabhome"]
+
+        def verifieur(_dossier, _env):
+            conn = sqlite3.connect(Path(self.beta, rel, nom))
+            try:
+                conn.execute("UPDATE fiches SET nom = 'modifie' WHERE id = 1")
+                conn.commit()
+            finally:
+                conn.close()
+            return {app: {"ok": True, "version": "1"} for app in bascule.APPS}
+
+        resultat = bascule.basculer(
+            self.config, runner=self._runner([]), verifieur=verifieur
+        )
+        self.assertFalse(resultat["ok"])
+        self.assertEqual(resultat["etape"], "verification")
+        self.assertTrue(
+            any("Empreintes" in e and "contenu modifié" in e for e in resultat["errors"]),
+            resultat["errors"],
+        )
+        self.assertEqual(self._compteurs(self.beta, "fabhome"), {"fiches": 1})
+        conn = sqlite3.connect(Path(self.beta, rel, nom))
+        try:
+            valeurs = [r[0] for r in conn.execute("SELECT nom FROM fiches").fetchall()]
+        finally:
+            conn.close()
+        self.assertEqual(valeurs, ["x"])
         self.assertFalse(Path(self.config["marqueur"]).exists())
 
 

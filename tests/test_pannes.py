@@ -173,6 +173,13 @@ class SimpleWorkerTest(unittest.TestCase):
         self.backend._install_beta_worker = lambda: None
         self.backend._run_operation_via_core = lambda operation: None
         self.backend._simple_enable_https_local = lambda: ("", "")
+        self.backend._simple_verifier_maj = lambda *args, **kwargs: {
+            "ok": True,
+            "titre": "Vérification réussie",
+            "message": "",
+            "details": [],
+            "action": "",
+        }
         self.backend._log = lambda ligne: None
         self.progres = []
         self.backend._simple_progress = lambda pct, texte, etape: self.progres.append(

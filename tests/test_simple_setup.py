@@ -309,6 +309,11 @@ class MiseEnRouteJsTest(unittest.TestCase):
         )
         self.assertIn("Revenir à la stable ?", texte)
 
+    def test_apercu_js_affiche_l_espace_disque_chiffre(self):
+        texte = self.mesures["basculeDonnees"]
+        self.assertIn("Espace disque : 25,0 Mo à copier", texte)
+        self.assertIn("12,0 Go libres", texte)
+
     def test_bascule_refusee_par_le_controle_n_appelle_pas_la_bascule(self):
         refus = self.mesures["basculeRefusee"]
         self.assertFalse(refus["basculeAppelee"])
@@ -434,6 +439,13 @@ class MiseEnRouteBackendTest(unittest.TestCase):
             0,
             "abc1234",
         )
+        backend._simple_verifier_maj = lambda *args, **kwargs: {
+            "ok": True,
+            "titre": "Vérification réussie",
+            "message": "",
+            "details": [],
+            "action": "",
+        }
         backend.keycloak_state = lambda: {
             "ok": True,
             "etat": "arrete",
@@ -748,12 +760,29 @@ class MiseEnRouteBackendTest(unittest.TestCase):
         self.assertEqual(ordre, ["fichiers", "audit", "update"])
         self.assertEqual(
             [etape for _pct, etape in progres],
-            ["choix", "fichiers", "audit", "version", "suite", "fin"],
+            ["choix", "fichiers", "audit", "version", "suite", "verification", "fin"],
         )
         self.assertIn("mise à jour", fins[-1][2])
         self.assertNotIn("déjà à jour", fins[-1][2])
         self.assertIn("installé le 2026-12-08 (0f0fa3d)", fins[-1][2])
         self.assertIn("disponible le 2026-12-08 (0f0fa3d)", fins[-1][2])
+
+    def test_echec_verification_apres_maj_affiche_le_detail(self):
+        backend, _ordre, _progres, fins, _enregistre = self._worker(
+            self._etat(), verif={"ecart": 3}
+        )
+        backend._simple_verifier_maj = lambda *args, **kwargs: {
+            "ok": False,
+            "titre": "Vérification après mise à jour en échec",
+            "message": "La vérification après mise à jour a trouvé 1 problème(s).",
+            "details": ["FabHome : version servie 1.0.0 au lieu de 2.0.0"],
+            "action": "Corrige puis relance.",
+        }
+        backend._simple_install_update_worker("local", "local")
+        self.assertFalse(fins[-1][0])
+        self.assertIn("Vérification après mise à jour en échec", fins[-1][1])
+        self.assertIn("FabHome : version servie 1.0.0 au lieu de 2.0.0", fins[-1][2])
+        self.assertIn("update", ordre := _ordre)
 
     def test_version_lue_sur_le_stable_avec_sa_branche(self):
         backend, _ordre, _progres, _fins, _enregistre = self._worker(
@@ -1401,6 +1430,47 @@ class MiseEnRouteBackendTest(unittest.TestCase):
         commandes = [c[1] for c in captures if c[0] == "cmd"]
         self.assertFalse(any(" basculer " in c for c in commandes), commandes)
 
+    def test_apercu_bascule_expose_espace_disque_et_secrets(self):
+        charge = {
+            "ok": True,
+            "errors": [],
+            "avertissements": ["Secrets : FLASK_SECRET_KEY est vide dans stable.env."],
+            "apps": {},
+            "changements": {
+                "compatible": True,
+                "bases": {},
+                "versions": {},
+                "donnees": {},
+                "espace_disque": {
+                    "besoin_octets": 123456,
+                    "message": "Espace disque : 120,6 ko à copier, 100,0 Mo de marge, 2,0 Go libres sur le serveur.",
+                },
+            },
+        }
+        apercu = fabsuite_ssh_gui.FabSuiteBackend._simple_switch_preview_data(
+            charge, "stable", "beta"
+        )
+        self.assertIn("120,6 ko à copier", apercu["espace_disque"])
+        self.assertTrue(
+            any("FLASK_SECRET_KEY est vide" in m for m in apercu["messages"])
+        )
+
+    def test_worker_bascule_en_echec_montre_le_detail(self):
+        captures = []
+        charge = {
+            "ok": False,
+            "etape": "verification",
+            "errors": ["Empreintes : FabHome/fabhome.db : contenu modifié pour fiches.nom après la bascule."],
+            "message": "La bascule a été annulée : Empreintes.",
+        }
+        reponses = [(1, "[bascule] JSON: " + json.dumps(charge, ensure_ascii=False) + "\n")]
+        backend = self._backend_bascule(captures, reponses)
+        backend.beta_status = lambda: self._etat(active_channel="stable")
+        backend._simple_switch_worker("beta")
+        self.assertFalse(backend.fins[-1][0])
+        self.assertIn("Détail :", backend.fins[-1][2])
+        self.assertIn("contenu modifié pour fiches.nom", backend.fins[-1][2])
+
     def test_apercu_bascule_annonce_reparation_si_bascule_interrompue(self):
         captures = []
         backend = self._backend_bascule(captures, [(0, "")])
@@ -1638,6 +1708,13 @@ class ModeSimpleParVersionTest(unittest.TestCase):
             "error": "",
         }
         backend._exec_remote_capture = lambda commande, **kwargs: (0, "aaaaaaa")
+        backend._simple_verifier_maj = lambda *args, **kwargs: {
+            "ok": True,
+            "titre": "Vérification réussie",
+            "message": "",
+            "details": [],
+            "action": "",
+        }
         return backend
 
     def test_plan_beta_lit_l_env_beta_et_les_deux_versions(self):
@@ -1959,6 +2036,112 @@ class ModeSimpleParVersionTest(unittest.TestCase):
         self.assertIn("--base /home/fablab/fablab-suite/keycloak", commande)
         self.assertIn("--env-file /home/fablab/fablab-suite-beta/.env", commande)
         self.assertIn("app-env", commande)
+
+
+class VerificationApresMajTest(unittest.TestCase):
+    """Contrôle automatique après mise à jour : apps, versions, bases."""
+
+    def _backend(self, sorties):
+        backend = object.__new__(fabsuite_ssh_gui.FabSuiteBackend)
+        backend._ensure_remote_helper_ready = lambda: "/home/fablab/fabsuite-installer"
+        backend._simple_env_path = lambda canal, etat: "/home/fablab/fablab-suite/fabsuite-ubuntu.env"
+        backend._ensure_remote_demarrage_module = lambda remote_dir: remote_dir + "/fabsuite_demarrage.py"
+        backend._ensure_remote_empreintes_module = lambda remote_dir, dossier: dossier + "/scripts/empreintes_bases.py"
+        backend._log = lambda texte: None
+        appels = []
+
+        def executer(commande, timeout_sec=20, log_output=False):
+            appels.append(commande)
+            return sorties.pop(0)
+
+        backend._exec_remote_capture = executer
+        backend.appels = appels
+        return backend
+
+    @staticmethod
+    def _rapport(app_state="ok", cause=""):
+        apps = []
+        for index, app in enumerate(fabsuite_ssh_gui.modes.APP_IDS):
+            apps.append(
+                {
+                    "id": app,
+                    "label": fabsuite_ssh_gui.modes.APP_LABELS.get(app, app),
+                    "state": app_state if index == 0 else "ok",
+                    "cause": cause,
+                    "detail": "",
+                }
+            )
+        return json.dumps(
+            {"state": app_state, "summary": cause, "channels": [{"name": "stable", "apps": apps}]}
+        )
+
+    @staticmethod
+    def _bases(lignes=3, integrite="ok"):
+        return json.dumps(
+            {
+                "bases": {
+                    "FabHome/fabhome.db": {
+                        "integrite": integrite,
+                        "tables": {"fiches": {"lignes": lignes}},
+                    }
+                }
+            }
+        )
+
+    def test_verification_reussie_cinq_apps_et_bases_pleines(self):
+        backend = self._backend([(0, self._rapport()), (0, self._bases())])
+        resultat = backend._simple_verifier_maj(
+            "stable", "/home/fablab/fablab-suite", {}
+        )
+        self.assertTrue(resultat["ok"], resultat)
+        self.assertTrue(any("fabsuite_demarrage.py" in c for c in backend.appels))
+        self.assertTrue(any("empreintes_bases.py relever" in c for c in backend.appels))
+        self.assertTrue(any("--sortie -" in c for c in backend.appels))
+
+    def test_echec_app_ou_version_donne_le_detail(self):
+        backend = self._backend(
+            [
+                (1, self._rapport("blocked", "version servie 1.0.0 au lieu de 2.0.0")),
+                (0, self._bases()),
+            ]
+        )
+        resultat = backend._simple_verifier_maj(
+            "stable", "/home/fablab/fablab-suite", {}
+        )
+        self.assertFalse(resultat["ok"])
+        self.assertIn("Vérification après mise à jour en échec", resultat["titre"])
+        self.assertTrue(
+            any("FabHome" in d and "2.0.0" in d for d in resultat["details"]),
+            resultat["details"],
+        )
+        self.assertIn("FabHome", resultat["message"])
+
+    def test_echec_base_vide_ou_abimee_donne_le_detail(self):
+        backend = self._backend(
+            [
+                (0, self._rapport()),
+                (0, self._bases(lignes=0, integrite="malformed")),
+            ]
+        )
+        resultat = backend._simple_verifier_maj(
+            "stable", "/home/fablab/fablab-suite", {}
+        )
+        self.assertFalse(resultat["ok"])
+        details = " ".join(resultat["details"])
+        self.assertIn("intégrité SQLite en échec", details)
+        self.assertIn("base vide (0 ligne", details)
+
+    def test_installation_neuve_accepte_une_base_encore_vide(self):
+        backend = self._backend(
+            [
+                (0, self._rapport()),
+                (0, self._bases(lignes=0)),
+            ]
+        )
+        resultat = backend._simple_verifier_maj(
+            "stable", "/home/fablab/fablab-suite", {}, exiger_donnees=False
+        )
+        self.assertTrue(resultat["ok"], resultat)
 
 
 if __name__ == "__main__":

@@ -4358,6 +4358,11 @@ function simpleSwitchApercuTexte(apercu, versBeta) {
       lignes.push("Points à connaître :");
       messages.slice(0, 6).forEach(texte => lignes.push(`- ${texte}`));
     }
+    const espaceDisque = String(donnees.espace_disque || "").trim();
+    if (espaceDisque) {
+      lignes.push("");
+      lignes.push(espaceDisque);
+    }
     lignes.push("");
     lignes.push(`Sauvegarde : ${donnees.sauvegarde || "les deux versions seront sauvegardées automatiquement avant tout changement."}`);
   }

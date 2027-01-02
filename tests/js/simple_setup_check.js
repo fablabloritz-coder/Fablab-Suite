@@ -732,6 +732,7 @@ async function main() {
       donnees: [
         "FabHome : la stable a 1 humain de plus que la bêta (3030 contre 3029, table annuaire_humains).",
       ],
+      espace_disque: "Espace disque : 25,0 Mo à copier, 100,0 Mo de marge, 12,0 Go libres sur le serveur.",
       messages: [],
       sauvegarde: "Sauvegarde automatique des deux versions avant tout changement.",
     },
