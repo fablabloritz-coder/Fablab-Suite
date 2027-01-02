@@ -721,6 +721,78 @@ async function main() {
     messages: [],
     sauvegarde: "Sauvegarde automatique des deux versions avant tout changement.",
   };
+  // Texte de la confirmation avec les ecarts detailles et le choix de fusion.
+  resultat.basculeDonnees = contexte.simpleSwitchApercuTexte(
+    {
+      ok: true,
+      source: "beta",
+      cible: "stable",
+      versions: [{ app: "FabHome", source: "1.3.0", cible: "1.2.0" }],
+      bases: [{ app: "FabHome", etat: "compatible", compatible: true, message: "Compatible" }],
+      fusion_proposee: true,
+      donnees: [
+        "1 humain de plus dans la stable (annuaire, Annuaire).",
+        "6 paramètres de plus dans la stable (tableau de bord, FabBoard).",
+        "425 fiches de logiciels de plus dans la stable (inventaire, FabInventory).",
+      ],
+      espace_disque: "Espace disque : 25,0 Mo à copier, 100,0 Mo de marge, 12,0 Go libres sur le serveur.",
+      messages: [],
+      sauvegarde: "Sauvegarde automatique des deux versions avant tout changement.",
+    },
+    false
+  );
+
+  // Bascule avec ecart de donnees : deux boutons de choix explicites.
+  apercuBascule = {
+    ok: true,
+    source: "stable",
+    cible: "beta",
+    versions: [{ app: "FabHome", source: "1.2.0", cible: "1.3.0" }],
+    bases: [{ app: "FabHome", etat: "compatible", compatible: true, message: "Compatible" }],
+    fusion_proposee: true,
+    donnees: ["1 humain de plus dans la stable (annuaire, Annuaire)."],
+    messages: [],
+    sauvegarde: "Sauvegarde automatique des deux versions avant tout changement.",
+  };
+  planActuel.active = "stable";
+  planActuel.canal = "beta";
+  await contexte.refreshSimpleSetup();
+  getElement("simpleCanalStable").checked = false;
+  getElement("simpleCanalBeta").checked = true;
+  contexte.renderSimpleSetup();
+  const appelsAvantFusion = appels.length;
+  const simplesAvantChoix = appels.filter(([nom]) => nom === "simple_switch").length;
+  const promesseFusion = contexte.runSimpleSwitch();
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+  const corpsFusion = getElement("confirmBody").textContent;
+  const boutonSource = getElement("confirmOk").textContent;
+  const boutonFusion = getElement("confirmFusion").textContent;
+  const sansChoixAppele =
+    appels.filter(([nom]) => nom === "simple_switch").length > simplesAvantChoix;
+  getElement("confirmFusion").declencher("click");
+  getElement("confirmModal").declencher("hidden.bs.modal");
+  await promesseFusion;
+  const appelsFusion = appels.slice(appelsAvantFusion);
+  const appelFusion = appelsFusion.filter(([nom]) => nom === "simple_switch").pop();
+  resultat.basculeFusion = {
+    appel: appelFusion ? appelFusion[1] : null,
+    corps: corpsFusion,
+    boutonSource,
+    boutonFusion,
+    apercuAppele: appelsFusion.some(([nom]) => nom === "simple_switch_preview"),
+    sansChoixAppele,
+  };
+  apercuBascule = {
+    ok: true,
+    source: "stable",
+    cible: "beta",
+    versions: [{ app: "FabHome", source: "1.2.0", cible: "1.3.0" }],
+    bases: [{ app: "FabHome", etat: "compatible", compatible: true, message: "Compatible" }],
+    messages: [],
+    sauvegarde: "Sauvegarde automatique des deux versions avant tout changement.",
+  };
 
   // Parcours local de la beta : ni domaine, ni DNS, ni NPM. Le champ domaine
   // et l'apercu beta.mawheart.fr restent disponibles quand on choisit domaine.
