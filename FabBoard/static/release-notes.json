@@ -25,7 +25,8 @@
         "Toutes les tailles tiennent : petite tuile, large, grand et murale (slide Mural Pundus) ; dégradation propre par requêtes de conteneur (badge et pied masqués, titre et chiffres bornés, hero et filtres Missions repliés) sans débordement mesuré.",
         "Reprise complète conservée : 18 widgets, groupes de missions Aujourd'hui / Cette semaine / Plus tard, rotation automatique du détail 8 s et défilement, accent de catégorie, polices embarquées Luckiest Guy / Inter Tight / Inter, réglages FabBoard et API /api/theme (champ skin, alias refonte→pundus) ; le skin Pundus est posé dès le HTML serveur pour éviter tout flash Classique au démarrage.",
         "Vérification : captures Playwright avant/après en mural et petite grille, thèmes clair et sombre, dans docs/captures/2027-01-02-fabboard-pundus-variables ; mesures de débordement nulles, aucune erreur console."
-      ]
+      ],
+      "url": "https://github.com/fablabloritz-coder/Fablab-Suite/releases/tag/fabboard-v3.51.0"
     },
     {
       "version": "3.50.0",
