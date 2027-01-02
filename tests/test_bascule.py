@@ -736,6 +736,121 @@ class FusionDonneesTest(BasculeBase):
         self.assertEqual(self._lignes(cible, "table_a"), [(1, "source-a")])
         self.assertEqual(self._lignes(cible, "table_b"), [(1, "source-b")])
 
+    def test_fusion_par_conteneur_utilise_dossier_travail_et_pas_tmp(self):
+        source, ancienne, cible = self._bases_fusion()
+        hash_source = self._hash(source)
+        hash_ancienne = self._hash(ancienne)
+        plans = []
+        dossiers = []
+        reel = bascule.tempfile.mkdtemp
+
+        def mkdtemp(*args, **kwargs):
+            dossier = reel(*args, **kwargs)
+            dossiers.append(dossier)
+            return dossier
+
+        racine = os.path.abspath(self.config["racine_etat"]) + os.sep
+
+        def executeur(plan):
+            plans.append(plan)
+            # Docker snap ne voit pas /tmp : le dossier monte pour la fusion
+            # doit etre dans le dossier de travail, sinon le conteneur le voit vide.
+            for montage in plan["montages"]:
+                if montage["conteneur"] == "/bascule/fusion":
+                    hote = os.path.abspath(montage["hote"])
+                    self.assertTrue(hote.startswith(racine), hote)
+            _executeur_conteneur_local(plan)
+
+        self.config["executeur_copie"] = executeur
+        with mock.patch.object(bascule.tempfile, "mkdtemp", side_effect=mkdtemp):
+            resultat = bascule.fusionner_base(
+                str(cible),
+                str(source),
+                str(ancienne),
+                config=self.config,
+                app="fabhome",
+            )
+        self.assertEqual(resultat["base_choisie"], "ancienne_cible")
+        self.assertEqual(
+            self._lignes(cible, "fiches"),
+            [
+                (1, "commune", "C1"),
+                (2, "source-seule", "S2"),
+                (3, "cible-conflit", "C3"),
+                (4, "cible-seule", "X4"),
+                (5, "cible-extra", "X5"),
+            ],
+        )
+        self.assertEqual(
+            self._lignes(cible, "logiciels"), [(1, "A"), (2, "B"), (3, "C")]
+        )
+        # La source et la sauvegarde d'avant bascule restent intactes.
+        self.assertEqual(self._hash(source), hash_source)
+        self.assertEqual(self._hash(ancienne), hash_ancienne)
+        # Tous les dossiers temporaires sont dans le dossier de travail et liberes.
+        self.assertTrue(plans)
+        self.assertTrue(dossiers)
+        for dossier in dossiers:
+            self.assertTrue(os.path.abspath(dossier).startswith(racine), dossier)
+            self.assertFalse(os.path.exists(dossier), dossier)
+
+    def test_echec_fusion_bascule_restaure_et_relance_les_deux_canaux(self):
+        beta = self._preparer_bascule_avec_ecart()
+        stable_db = Path(self.stable, "FabHome/data/fabhome.db")
+        conn = sqlite3.connect(stable_db)
+        try:
+            conn.execute(
+                "CREATE TRIGGER refus_fusion BEFORE INSERT ON fiches "
+                "WHEN NEW.nom = 'beta-only' "
+                "BEGIN SELECT RAISE(ABORT, 'fusion impossible'); END"
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        lignes_beta_avant = self._lignes(beta, "fiches")
+        lignes_stable_avant = self._lignes(stable_db, "fiches")
+        etats = {"stable": True, "beta": True}
+        journal = []
+
+        def runner(commande):
+            journal.append(commande)
+            script, action = commande[1], commande[2]
+            canal = (
+                "beta"
+                if os.path.basename(script) == bascule.modes.SCRIPT_BETA
+                else "stable"
+            )
+            if action in ("start", "stop"):
+                etats[canal] = action == "start"
+            return 0, "ok"
+
+        config = dict(
+            self.config,
+            fusion_donnees=True,
+            etat_conteneurs=lambda _config, canal: etats[canal],
+            executeur_copie=_executeur_conteneur_local,
+        )
+        resultat = bascule.basculer(config, runner=runner)
+        self.assertFalse(resultat["ok"])
+        self.assertEqual(resultat["etape"], "fusion")
+        self.assertIn("Fusion des données", resultat["detail"])
+        # Retour arriere complet : la cible retrouve ses lignes d'avant,
+        # la source n'a pas ete modifiee.
+        self.assertEqual(self._lignes(beta, "fiches"), lignes_beta_avant)
+        self.assertEqual(self._lignes(stable_db, "fiches"), lignes_stable_avant)
+        # Les deux canaux etaient en marche : ils le sont encore apres le retour.
+        self.assertTrue(etats["stable"])
+        self.assertTrue(etats["beta"])
+        # Aucun dossier temporaire de fusion ne reste dans le dossier de travail.
+        racine = self.config["racine_etat"]
+        restes = [
+            nom
+            for nom in os.listdir(racine)
+            if nom.startswith("fabsuite-bascule-fusion-")
+        ]
+        self.assertEqual(restes, [])
+        self.assertTrue(journal)
+
     def _preparer_bascule_avec_ecart(self):
         rel, nom = DATA_DIRS["fabhome"]
         beta = Path(self.beta, rel, nom)
@@ -854,6 +969,24 @@ class CopieTest(BasculeBase):
         # L'ancienne cible est gardée pour le retour arrière.
         ancienne = os.path.join(rollback, "FABHOME_DATA_PATH", "fabhome.db")
         self.assertEqual(bascule.compteurs_tables(ancienne), {"fiches": 1})
+
+    def test_copie_sqlite_hote_utilise_dossier_travail_et_nettoie(self):
+        dossiers = []
+        reel = bascule.tempfile.mkdtemp
+
+        def mkdtemp(*args, **kwargs):
+            dossier = reel(*args, **kwargs)
+            dossiers.append(dossier)
+            return dossier
+
+        with mock.patch.object(bascule.tempfile, "mkdtemp", side_effect=mkdtemp):
+            bascule.copier_donnees(self.config, str(self.root / "rollback"))
+        self.assertEqual(self._compteurs(self.beta, "fabhome"), {"fiches": 3})
+        self.assertTrue(dossiers)
+        racine = os.path.abspath(self.config["racine_etat"]) + os.sep
+        for dossier in dossiers:
+            self.assertTrue(os.path.abspath(dossier).startswith(racine), dossier)
+            self.assertFalse(os.path.exists(dossier), dossier)
 
     def test_base_wal_copiee_avec_ses_donnees(self):
         db = Path(self.stable, "FabHome/data/fabhome.db")
@@ -1592,6 +1725,68 @@ class BasculerTest(BasculeBase):
         avertissements = " ".join(resultat.get("avertissements", []))
         self.assertIn("widgets_disponibles", avertissements)
         self.assertIn("19", avertissements)
+
+    def test_retour_arriere_remet_les_deux_canaux_en_marche(self):
+        etats = {"stable": True, "beta": True}
+
+        def runner(commande):
+            script, action = commande[1], commande[2]
+            canal = (
+                "beta"
+                if os.path.basename(script) == bascule.modes.SCRIPT_BETA
+                else "stable"
+            )
+            if action in ("start", "stop"):
+                etats[canal] = action == "start"
+            return 0, "ok"
+
+        config = dict(
+            self.config,
+            etat_conteneurs=lambda _config, canal: etats[canal],
+        )
+        resultat = bascule.basculer(
+            config,
+            runner=runner,
+            verifieur=lambda _d, _e: {
+                app: {"ok": False, "error": "application injoignable"}
+                for app in bascule.APPS
+            },
+        )
+        self.assertFalse(resultat["ok"])
+        self.assertEqual(resultat["etape"], "verification")
+        self.assertTrue(etats["stable"], etats)
+        self.assertTrue(etats["beta"], etats)
+
+    def test_retour_arriere_garde_la_cible_arretee_si_elle_l_etait(self):
+        etats = {"stable": True, "beta": False}
+
+        def runner(commande):
+            script, action = commande[1], commande[2]
+            canal = (
+                "beta"
+                if os.path.basename(script) == bascule.modes.SCRIPT_BETA
+                else "stable"
+            )
+            if action in ("start", "stop"):
+                etats[canal] = action == "start"
+            return 0, "ok"
+
+        config = dict(
+            self.config,
+            etat_conteneurs=lambda _config, canal: etats[canal],
+        )
+        resultat = bascule.basculer(
+            config,
+            runner=runner,
+            verifieur=lambda _d, _e: {
+                app: {"ok": False, "error": "application injoignable"}
+                for app in bascule.APPS
+            },
+        )
+        self.assertFalse(resultat["ok"])
+        self.assertEqual(resultat["etape"], "verification")
+        self.assertTrue(etats["stable"], etats)
+        self.assertFalse(etats["beta"], etats)
 
     def test_ligne_perdue_apres_bascule_rollback(self):
         # Une table qui perd des lignes dans la cible reste refusee.
