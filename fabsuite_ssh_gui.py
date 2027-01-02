@@ -1670,8 +1670,8 @@ class FabSuiteBackend:
             return self.simple_switch_preview(canal)
 
         @eel.expose
-        def simple_switch(canal):
-            return self.simple_switch(canal)
+        def simple_switch(canal, fusionner=False):
+            return self.simple_switch(canal, fusionner)
 
         @eel.expose
         def simple_open_url(url):
@@ -4269,6 +4269,28 @@ printf '%s\n' '__FABSUITE_HELPER_STATE_END__'
             modes.SCRIPT_DEMARRAGE, module, "Contrôle de démarrage"
         )
         return module
+
+    def _ensure_remote_empreintes_module(self, remote_dir, dossier):
+        """Localise (ou envoie) le module des empreintes de bases."""
+        candidats = [
+            f"{str(dossier).rstrip('/')}/scripts/empreintes_bases.py",
+            f"{str(remote_dir).rstrip('/')}/scripts/empreintes_bases.py",
+            f"{str(remote_dir).rstrip('/')}/empreintes_bases.py",
+        ]
+        for candidat in candidats:
+            code, sortie = self._exec_remote_capture(
+                f"test -r {shlex.quote(candidat)} && echo ok",
+                timeout_sec=15,
+                log_output=False,
+            )
+            if code == 0 and "ok" in (sortie or ""):
+                return candidat
+        cible = f"{str(remote_dir).rstrip('/')}/empreintes_bases.py"
+        self._log("Module des empreintes absent : mise à jour automatique...")
+        self._upload_module(
+            "scripts/empreintes_bases.py", cible, "Empreintes des bases"
+        )
+        return cible
 
     def _ensure_remote_fiche_module(self, remote_dir):
         """Envoie fabsuite_fiche.py s'il manque ou s'il est plus ancien."""
@@ -6876,6 +6898,12 @@ exit 0
         """Traduit le JSON de preflight en lignes simples pour la confirmation."""
         apps = resultat.get("apps") or {}
         changements = resultat.get("changements") or {}
+        donnees_info = changements.get("donnees") or {}
+        donnees_messages = [
+            str(m)
+            for m in (donnees_info.get("messages") or [])
+            if str(m).strip()
+        ]
         sauvegarde = resultat.get("sauvegarde") or changements.get("sauvegarde") or {}
         messages_sauvegarde = str(
             sauvegarde.get("message")
@@ -6934,16 +6962,29 @@ exit 0
                     "ecriture": str(info.get("ecriture") or ""),
                 }
             )
+        espace = changements.get("espace_disque") or {}
+        espace_message = str(espace.get("message") or "").strip()
+        fusion_proposee = bool(donnees_info.get("fusion_proposee"))
+        ecarts = []
+        for app_info in (donnees_info.get("apps") or {}).values():
+            for ecart in app_info.get("ecarts") or []:
+                if isinstance(ecart, dict):
+                    ecarts.append(dict(ecart))
         return {
             "versions": versions,
             "bases": bases,
+            "donnees": donnees_messages,
+            "ecarts": ecarts,
+            "fusion_proposee": fusion_proposee,
+            "donnees_bloquees": False,
             "messages": [str(m) for m in (resultat.get("errors") or [])]
             + [str(m) for m in (resultat.get("avertissements") or [])],
+            "espace_disque": espace_message,
             "sauvegarde": messages_sauvegarde,
             "sauvegarde_prevue": True,
         }
 
-    def simple_switch(self, canal):
+    def simple_switch(self, canal, fusionner=False):
         """Bascule stable <-> bêta depuis le mode simple, sans perte."""
         cible, etat, active, erreur = self._simple_switch_verifier(canal)
         if erreur:
@@ -6951,7 +6992,7 @@ exit 0
         self._simple_flow_active = True
         self._run_async(
             "Changer de version",
-            lambda: self._simple_switch_worker(cible),
+            lambda: self._simple_switch_worker(cible, bool(fusionner)),
         )
         return {"ok": True, "started": True}
 
@@ -7377,6 +7418,131 @@ exit 0
             )
         return {"resume": resume, "compte": compte}
 
+    def _simple_verifier_maj(self, canal, dossier, etat, exiger_donnees=True):
+        """Vérifie après mise à jour : apps, versions et bases non vides."""
+        try:
+            remote_dir = self._ensure_remote_helper_ready()
+            env_path = self._simple_env_path(canal, etat)
+            self._ensure_remote_demarrage_module(remote_dir)
+            module = f"{str(remote_dir).rstrip('/')}/{modes.SCRIPT_DEMARRAGE}"
+            commande = (
+                f"python3 {shlex.quote(module)} --json --timeout 4 "
+                f"--env-file {shlex.quote(env_path)}"
+            )
+            code, sortie = self._exec_remote_capture(
+                commande, timeout_sec=120, log_output=False
+            )
+            rapport = None
+            for ligne in reversed((sortie or "").splitlines()):
+                ligne = ligne.strip()
+                if not ligne.startswith("{"):
+                    continue
+                try:
+                    element = json.loads(ligne)
+                except ValueError:
+                    continue
+                if isinstance(element, dict):
+                    rapport = element
+                    break
+            details = []
+            if rapport is None or code not in (0, 1):
+                details.append(
+                    (sortie or f"lecture impossible (code {code})").strip()[:200]
+                )
+            else:
+                for canal_rap in rapport.get("channels") or []:
+                    for app in canal_rap.get("apps") or []:
+                        if str(app.get("state") or "") == "ok":
+                            continue
+                        libelle = str(app.get("label") or app.get("id") or "application")
+                        raison = str(
+                            app.get("cause") or app.get("detail") or "contrôle en échec"
+                        )
+                        details.append(f"{libelle} : {raison}")
+                if str(rapport.get("state") or "") != "ok" and not details:
+                    details.append(
+                        str(rapport.get("summary") or "démarrage non conforme")
+                    )
+            try:
+                script_emp = self._ensure_remote_empreintes_module(
+                    remote_dir, dossier
+                )
+                commande_bases = (
+                    f"python3 {shlex.quote(script_emp)} relever "
+                    f"--install-dir {shlex.quote(str(dossier))} "
+                    f"--env-file {shlex.quote(env_path)} --sortie -"
+                )
+                code_bases, sortie_bases = self._exec_remote_capture(
+                    commande_bases, timeout_sec=120, log_output=False
+                )
+                donnees_bases = None
+                if code_bases in (0, 1):
+                    try:
+                        donnees_bases = json.loads(sortie_bases or "")
+                    except ValueError:
+                        donnees_bases = None
+                if not isinstance(donnees_bases, dict):
+                    details.append(
+                        "Bases non vérifiées : "
+                        + (sortie_bases or f"lecture impossible (code {code_bases})")
+                        .strip()[:160]
+                    )
+                else:
+                    bases = donnees_bases.get("bases") or {}
+                    if not bases:
+                        details.append(
+                            "Aucune base de données SQLite lue dans cette installation."
+                        )
+                    for cle_base, base in sorted(bases.items()):
+                        if str(base.get("integrite") or "") != "ok":
+                            details.append(
+                                f"{cle_base} : intégrité SQLite en échec "
+                                f"({base.get('integrite')})"
+                            )
+                        total = sum(
+                            int(table.get("lignes") or 0)
+                            for table in (base.get("tables") or {}).values()
+                        )
+                        if exiger_donnees and total == 0:
+                            details.append(
+                                f"{cle_base} : base vide (0 ligne dans ses tables)"
+                            )
+            except Exception as exc:
+                details.append(f"Bases non vérifiées ({exc})")
+            if details:
+                message = (
+                    f"La vérification après mise à jour a trouvé "
+                    f"{len(details)} problème(s) : " + " ".join(details[:6])
+                )
+                return {
+                    "ok": False,
+                    "titre": "Vérification après mise à jour en échec",
+                    "message": message,
+                    "details": details,
+                    "action": (
+                        "Ouvre le journal pour le détail, corrige le problème indiqué, "
+                        "puis relance l'installation ou la mise à jour."
+                    ),
+                }
+            return {
+                "ok": True,
+                "titre": "Vérification réussie",
+                "message": "Les cinq applications répondent avec la bonne version et les bases sont saines.",
+                "details": [],
+                "action": "",
+            }
+        except Exception as exc:
+            message = f"Vérification après mise à jour impossible : {exc}"
+            return {
+                "ok": False,
+                "titre": "Vérification après mise à jour impossible",
+                "message": message,
+                "details": [str(exc)],
+                "action": (
+                    "Vérifie la connexion au serveur et le journal, puis relance l'action."
+                ),
+            }
+
     def _simple_install_update_worker(self, exposition, connexion, canal=None, domaine=""):
         """Ordre impose : choix, fichiers, audit, puis install ou update.
 
@@ -7543,6 +7709,57 @@ exit 0
                         self._run_operation_via_core(Operation.RESTART)
                     resume = "Vos choix sont appliqués."
 
+            etat_verif = etat
+            try:
+                etat_relu = self.beta_status()
+                if isinstance(etat_relu, dict) and not etat_relu.get("error"):
+                    etat_verif = etat_relu
+            except Exception:
+                pass
+            dossier_installe = (
+                (etat_verif.get("beta_dir") or "").strip()
+                if est_beta
+                else str(etat_verif.get("stable_dir") or "").strip()
+            )
+            self._simple_progress(
+                72,
+                f"On vérifie les applications et les bases de {libelle_canal}…",
+                "verification",
+            )
+            verification_maj = self._simple_verifier_maj(
+                actif, dossier_installe, etat_verif, exiger_donnees=bool(installe)
+            )
+            if not verification_maj.get("ok"):
+                details = verification_maj.get("details") or []
+                message = str(
+                    verification_maj.get("message")
+                    or "La vérification après mise à jour a échoué."
+                )
+                if details:
+                    self._log(
+                        "Vérification après mise à jour : "
+                        + " | ".join(str(d) for d in details)
+                    )
+                    visibles = [str(d) for d in details[:6]]
+                    if not all(d in message for d in visibles):
+                        message += " Détail : " + " ".join(
+                            f"• {d}" for d in visibles
+                        )
+                self._simple_progress(100, "La vérification a échoué.", "fin")
+                self._simple_done(
+                    False,
+                    str(
+                        verification_maj.get("titre")
+                        or "Vérification après mise à jour en échec"
+                    ),
+                    message,
+                    str(
+                        verification_maj.get("action")
+                        or "Ouvre le journal pour le détail, puis relance l'action."
+                    ),
+                )
+                return
+
             compte = {}
             if connexion == "sso":
                 if est_beta and canal_explicite:
@@ -7605,6 +7822,11 @@ exit 0
                 f"{remote_dir}/{local_name}",
                 label,
             )
+        self._upload_module(
+            "scripts/empreintes_bases.py",
+            f"{remote_dir}/empreintes_bases.py",
+            "Empreintes des bases",
+        )
 
     @staticmethod
     def _resultat_bascule(sortie, code=0):
@@ -7631,7 +7853,7 @@ exit 0
             resultat["ok"] = False
         return resultat
 
-    def _simple_switch_worker(self, cible):
+    def _simple_switch_worker(self, cible, fusionner=False):
         """Exécute la bascule sur le serveur via `fabsuite_bascule.py`."""
         try:
             self._require_connection()
@@ -7735,6 +7957,7 @@ exit 0
                 f"--marqueur {shlex.quote(marqueur)} "
                 f"--fiche {shlex.quote(fiche)} "
                 f"--racine-etat {shlex.quote(racine_etat)}"
+                + (" --fusion-donnees" if fusionner else "")
             )
             sudo_pass, sudo_source = self._mot_de_passe_sudo()
             if sudo_pass:
@@ -7781,11 +8004,22 @@ exit 0
                 detail = str(resultat.get("detail") or "")
                 if detail:
                     self._log("[bascule] " + detail[:300])
+                erreurs_bascule = [
+                    str(e) for e in (resultat.get("errors") or []) if str(e).strip()
+                ]
+                message_echec = str(
+                    resultat.get("message") or "La bascule a échoué."
+                )
+                if erreurs_bascule:
+                    message_echec += "\n\nDétail : " + " ".join(
+                        f"• {e}" for e in erreurs_bascule[:6]
+                    )
+                    self._log("[bascule] " + " | ".join(erreurs_bascule))
                 self._simple_progress(100, "La bascule n'a pas abouti.", "fin")
                 self._simple_done(
                     False,
                     "La bascule n'a pas abouti",
-                    str(resultat.get("message") or "La bascule a échoué."),
+                    message_echec,
                     "Vérifie le journal, puis réessaie. Les sauvegardes automatiques sont conservées.",
                 )
         except Exception as exc:

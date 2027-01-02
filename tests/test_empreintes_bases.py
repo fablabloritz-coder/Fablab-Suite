@@ -326,6 +326,19 @@ class EmpreintesBasesTest(unittest.TestCase):
         self.assertNotIn("Traceback", proc.stderr)
         self.assertIn("image", proc.stderr)
 
+    def test_sortie_tiret_ecrit_le_json_sur_stdout(self):
+        base = self.root / "suite"
+        env = self._ecrire_env(base)
+        db = base / "FabHome" / "data" / "fabhome.db"
+        _base(db, ["Alice"])
+        proc = _relever(env, base, "-")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        donnees = json.loads(proc.stdout)
+        self.assertEqual(
+            donnees["bases"]["FabHome/fabhome.db"]["tables"]["fiches"]["lignes"], 1
+        )
+        self.assertGreater(donnees["bases"]["FabHome/fabhome.db"]["octets"], 0)
+
     @unittest.skipIf(os.name != "posix", "droits POSIX seulement")
     def test_lecture_wal_sans_sidecar_dans_le_dossier_donnees(self):
         base = self.root / "suite"
