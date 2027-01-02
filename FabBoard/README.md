@@ -710,6 +710,18 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.51.2 — 2027-01-02
+
+#### Pundus 3.51.2 : rubans courts sans texte coupé, missions entières et textes secondaires lisibles
+
+- Ruban écorné : deux nouveaux jetons --fb-ribbon-notch-size (20 px) et --fb-ribbon-pad-right (30 px) réservent à droite de quoi couvrir toute la portée du losange plus une marge ; les trois définitions d'en-tête (base, requêtes conteneur 420 px et 220 px) passent par ce jeton, le titre se dimensionne sur son texte et s'ellipse au besoin sans jamais passer sous le coin écorné, même sur une tuile de 130 px.
+- Missions : densité adaptative plutôt que défilement. Toutes les cartes larges (avec ou sans volet détail) utilisent les cartes denses ; dès que la carte passe sous la hauteur où huit lignes normales tiennent (requête conteneur max-height 1040 px : 1366×768, 1920×900, etc.), la section chaude vide et le grand chiffre décoratif s'effacent et chaque mission passe en deux lignes compactes (titre entier puis pastilles) ; une carte large sans volet détail garde description et pastilles avec un rembourrage vertical réduit pour que les huit missions tiennent aussi en entier à 1920×1080.
+- Textes secondaires renforcés : encres atténuées plus sombres en clair (minimum 5,14:1), plus claires sur les cartes sombres (minimum 5,16:1) et encres internes des panneaux ambrés nettement assombries (minimum 9,17:1) ; les dix catégories gardent un contraste ≥ 4,5:1, les seuils sont contrôlés par les tests.
+- Test anti-rechute du ruban : vérifie la géométrie (réserve droite ≥ portée du losange + bordure + marge), l'usage du jeton dans tous les blocs d'en-tête et l'absence de surcharge en dur ; test de densité Missions (requête max-height 1040 px, sélecteurs non étroits, hero et section chaude vide masqués) et seuils de contraste renforcés.
+- Vérification sur le vrai fabboard.mawheart.fr (avant = stable 3.51.1, après = actifs locaux) en mural sombre/clair, petite tuile sombre/clair et à 1366×768 ; captures et mesures dans docs/captures/2027-01-02-fabboard-pundus-3-51-2 ; skin Classique inchangé.
+
+---
+
 ### v3.51.1 — 2027-01-02
 
 #### Pundus 3.51.1 : rendu réel du mur corrigé
