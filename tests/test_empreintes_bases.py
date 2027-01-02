@@ -256,6 +256,38 @@ class EmpreintesBasesTest(unittest.TestCase):
         self.assertEqual(restes, [])
 
     @unittest.skipIf(os.name != "posix", "droits POSIX seulement")
+    def test_copie_conteneur_vide_message_clair_quelle_base_pourquoi_quoi_faire(self):
+        base = self.root / "suite"
+        self._ecrire_env(base)
+        db = base / "FabHome" / "data" / "fabhome.db"
+        _base(db, ["Alice", "Bob"])
+        dossier = self.root / "bin-vide"
+        dossier.mkdir()
+        script = dossier / "docker"
+        script.write_text(
+            FAUX_DOCKER.replace(
+                'if "run" in args:',
+                'if "run" in args:\n    sys.exit(0)',
+            ),
+            encoding="utf-8",
+        )
+        script.chmod(0o755)
+        env = dict(os.environ)
+        env["PATH"] = str(dossier) + os.pathsep + env.get("PATH", "")
+        db.chmod(0o000)
+        try:
+            proc = self._relever_env(env, base)
+        finally:
+            db.chmod(0o600)
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertNotIn("Traceback", proc.stderr)
+        self.assertIn("fabhome.db", proc.stderr)
+        self.assertIn(str(db), proc.stderr)
+        self.assertIn("copie par conteneur", proc.stderr)
+        self.assertIn("Docker", proc.stderr)
+        self.assertIn("relance la bascule", proc.stderr)
+
+    @unittest.skipIf(os.name != "posix", "droits POSIX seulement")
     def test_upload_illisible_autre_uid_hashe_par_conteneur(self):
         base = self.root / "suite"
         self._ecrire_env(base)

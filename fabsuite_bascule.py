@@ -1987,6 +1987,7 @@ def controler_droits_donnees(
     mode_dossier=MODE_DOSSIER_DONNEES_ATTENDU,
     mode_fichier=MODE_FICHIER_DONNEES_ATTENDU,
     limite=2000,
+    accepter_lecture_operateur=False,
 ):
     """Contrôle propriétaire et droits d'un dossier de données (lecture seule)."""
     resultat = {
@@ -2030,17 +2031,32 @@ def controler_droits_donnees(
             vus += 1
             resultat["elements"] += 1
             est_dossier = os.path.isdir(chemin) and not os.path.islink(chemin)
-            attendu_mode = mode_dossier if est_dossier else mode_fichier
-            if info.st_mode & 0o777 != attendu_mode:
+            attendu_modes = {(mode_dossier if est_dossier else mode_fichier)}
+            if accepter_lecture_operateur and not est_dossier:
+                # Bases partagees en lecture avec le groupe de l'operateur :
+                # proprietaire app inchange (ecriture conteneur), mode 0640.
+                attendu_modes.add(mode_fichier | 0o040)
+            if info.st_mode & 0o777 not in attendu_modes:
                 resultat["anomalies"] += 1
                 if len(resultat["details"]) < 5:
                     resultat["details"].append(
                         f"{os.path.relpath(chemin, dossier)} en "
                         f"{oct(info.st_mode & 0o777)[2:]} au lieu de "
-                        f"{oct(attendu_mode)[2:]}"
+                        + "/".join(
+                            oct(mode)[2:] for mode in sorted(attendu_modes)
+                        )
                     )
             prop = _proprietaire_lisible(info.st_uid, info.st_gid)
-            if attendu and prop != ":".join(attendu):
+            acceptable = bool(attendu) and prop == ":".join(attendu)
+            if (
+                not acceptable
+                and accepter_lecture_operateur
+                and not est_dossier
+                and len(attendu) == 2
+                and info.st_gid == os.getgid()
+            ):
+                acceptable = prop.split(":", 1)[0] == attendu[0]
+            if attendu and not acceptable:
                 resultat["anomalies"] += 1
                 if len(resultat["details"]) < 5:
                     resultat["details"].append(
@@ -2277,9 +2293,56 @@ def _sources_empreintes(donnees):
     return sources
 
 
+def _verifier_bases_attendues(donnees, libelle):
+    """Refuse une base attendue absente au lieu de l'ignorer en silence."""
+    for cle, app_dossier, _defaut, base in DONNEES:
+        if not base:
+            continue
+        dossier = donnees[cle]
+        chemin = os.path.join(dossier, base)
+        if not os.path.isdir(dossier):
+            raise RuntimeError(
+                f"base {app_dossier} ({base}) introuvable pour le canal {libelle} : "
+                f"le dossier de donnees {dossier} n'existe pas. Demarre "
+                "l'application pour qu'elle cree ses donnees ou corrige le "
+                "chemin dans le fichier d'environnement, puis relance la bascule."
+            )
+        if not os.path.isfile(chemin):
+            raise RuntimeError(
+                f"base {app_dossier} ({base}) absente pour le canal {libelle} : "
+                f"fichier {chemin} introuvable. La bascule ne peut pas verifier "
+                "les donnees sans cette base. Demarre l'application pour "
+                "qu'elle cree sa base ou corrige le chemin dans le fichier "
+                "d'environnement, puis relance la bascule."
+            )
+
+
 def _relever_empreintes(config, module, dossier, env):
     donnees = dossiers_donnees(dossier, env)
-    return module.relever(dossier, None, _sources_empreintes(donnees))
+    libelle = (
+        "source"
+        if os.path.abspath(dossier) == os.path.abspath(config.get("dossier_source", ""))
+        else "cible"
+    )
+    _verifier_bases_attendues(donnees, libelle)
+    parent = os.path.abspath(_racine_etat_bascule(config))
+    try:
+        os.makedirs(parent, exist_ok=True)
+    except OSError as exc:
+        raise RuntimeError(
+            f"dossier de travail des empreintes inaccessible : {parent} ({exc})"
+        ) from None
+    # Docker snap ne voit pas /tmp de l'hote : le releve doit prendre ses
+    # dossiers temporaires dans le dossier de travail visible du demon.
+    ancien = os.environ.get("FABSUITE_EMPLACEMENT_TEMPORAIRE")
+    os.environ["FABSUITE_EMPLACEMENT_TEMPORAIRE"] = parent
+    try:
+        return module.relever(dossier, None, _sources_empreintes(donnees))
+    finally:
+        if ancien is None:
+            os.environ.pop("FABSUITE_EMPLACEMENT_TEMPORAIRE", None)
+        else:
+            os.environ["FABSUITE_EMPLACEMENT_TEMPORAIRE"] = ancien
 
 
 def comparer_empreintes_bascule(
@@ -2431,7 +2494,9 @@ def preflight(config):
             chemin = chemins[cle]
             if not os.path.isdir(chemin):
                 continue
-            controle_droits = controler_droits_donnees(chemin)
+            controle_droits = controler_droits_donnees(
+                chemin, accepter_lecture_operateur=True
+            )
             if controle_droits["anomalies"]:
                 premier = (
                     controle_droits["details"][0]
@@ -2450,6 +2515,10 @@ def preflight(config):
                 avertissements.append(message_droits)
 
     source_donnees = dossiers_donnees(dossier_source, env_source)
+    try:
+        _verifier_bases_attendues(source_donnees, "source")
+    except RuntimeError as exc:
+        erreurs.append(str(exc))
     for cle, app_dossier, _defaut, _base in DONNEES:
         if not _base:
             continue  # icônes et uploads : pas de base à contrôler ici
@@ -2971,6 +3040,7 @@ import json
 import os
 import shutil
 import sqlite3
+import stat
 import sys
 import tempfile
 
@@ -3086,6 +3156,44 @@ def copier_sqlite(source, cible):
             os.remove(compagnon)
 
 
+def _est_fichier_base(nom):
+    minuscule = nom.lower()
+    return minuscule.endswith(
+        (
+            ".db",
+            ".sqlite",
+            ".sqlite3",
+            ".db-wal",
+            ".db-shm",
+            ".db-journal",
+            ".sqlite-wal",
+            ".sqlite-shm",
+            ".sqlite-journal",
+            ".sqlite3-wal",
+            ".sqlite3-shm",
+            ".sqlite3-journal",
+        )
+    )
+
+
+def partager_lecture(dossier, gid):
+    """Rend les fichiers de base lisibles par le groupe de l'operateur.
+
+    Le proprietaire reste l'utilisateur app du conteneur (ecriture intacte) ;
+    seul le groupe change et le mode passe a 0640.
+    """
+    for racine, _dossiers, fichiers in os.walk(dossier):
+        for nom in fichiers:
+            if not _est_fichier_base(nom):
+                continue
+            chemin = os.path.join(racine, nom)
+            if os.path.islink(chemin) or not os.path.isfile(chemin):
+                continue
+            info = os.stat(chemin)
+            os.chmod(chemin, (stat.S_IMODE(info.st_mode) & 0o700) | 0o640)
+            os.chown(chemin, -1, int(gid))
+
+
 def marquer(chemin):
     dossier = os.path.dirname(chemin)
     if dossier:
@@ -3142,6 +3250,8 @@ for action in actions:
                 os.remove(compagnon)
     elif operation == "marquer":
         marquer(action["path"])
+    elif operation == "partager_lecture":
+        partager_lecture(action["dossier"], action["gid"])
     elif operation == "supprimer":
         supprimer(action["path"])
     else:
@@ -3259,6 +3369,78 @@ def _executeur_copie(config):
     if "executeur_copie" in config:
         return config["executeur_copie"]
     return _executeur_docker(config)
+
+
+def _partager_lecture_hote(dossier, gid):
+    for racine, _dossiers, fichiers in os.walk(dossier):
+        for nom in fichiers:
+            if not nom.lower().endswith(
+                (
+                    ".db",
+                    ".sqlite",
+                    ".sqlite3",
+                    ".db-wal",
+                    ".db-shm",
+                    ".db-journal",
+                    ".sqlite-wal",
+                    ".sqlite-shm",
+                    ".sqlite-journal",
+                    ".sqlite3-wal",
+                    ".sqlite3-shm",
+                    ".sqlite3-journal",
+                )
+            ):
+                continue
+            chemin = os.path.join(racine, nom)
+            if os.path.islink(chemin) or not os.path.isfile(chemin):
+                continue
+            info = os.stat(chemin)
+            os.chmod(chemin, (info.st_mode & 0o700) | 0o640)
+            if info.st_gid != gid:
+                os.chown(chemin, -1, gid)
+
+
+def partager_bases_lecture(config):
+    """Partage en lecture (groupe operateur, 0640) les bases des deux canaux.
+
+    Le proprietaire app reste inchange : les conteneurs continuent d'ecrire
+    leurs bases. Le canal arrete devient lisible par l'operateur pour
+    recompler ses tables apres la bascule.
+    """
+    dossiers = []
+    for dossier_canal, env_canal in (
+        (config["dossier_source"], config["env_source"]),
+        (config["dossier_cible"], config["env_cible"]),
+    ):
+        donnees = dossiers_donnees(dossier_canal, env_canal)
+        for cle, _app, _defaut, base in DONNEES:
+            if not base:
+                continue
+            chemin = os.path.abspath(donnees[cle])
+            if os.path.isdir(chemin) and chemin not in dossiers:
+                dossiers.append(chemin)
+    if not dossiers:
+        return
+    gid = os.getgid()
+    executeur = (
+        config["executeur_copie"]
+        if "executeur_copie" in config
+        else _executeur_docker(config)
+    )
+    if executeur is not None:
+        plan = {"actions": [], "montages": []}
+        for index, dossier in enumerate(dossiers):
+            conteneur = f"/bascule/partage/{index}"
+            plan["montages"].append(
+                {"hote": dossier, "conteneur": conteneur, "mode": "rw"}
+            )
+            plan["actions"].append(
+                {"op": "partager_lecture", "dossier": conteneur, "gid": gid}
+            )
+        executeur(plan)
+        return
+    for dossier in dossiers:
+        _partager_lecture_hote(dossier, gid)
 
 
 def _controle_chemins_copie(donnees_source, donnees_cible):
@@ -3878,18 +4060,35 @@ def _executer_bascule(config, runner=None, verifieur=None):
     module_empreintes = _charger_module_empreintes(config)
     empreintes_avant = None
     if module_empreintes is None:
-        notes_empreintes.append(
-            "Empreintes des bases non vérifiées : module empreintes_bases.py introuvable."
-        )
+        remettre_canaux()
+        return {
+            "ok": False,
+            "etape": "empreintes",
+            "message": (
+                "La bascule s'est arrêtée avant toute copie : le module "
+                "empreintes_bases.py est introuvable. Envoie les modules de "
+                "bascule depuis le lanceur ou vérifie scripts_dir, puis relance."
+            ),
+            "journal": journal,
+        }
     else:
         try:
             empreintes_avant = _relever_empreintes(
                 config, module_empreintes, config["dossier_source"], config["env_source"]
             )
         except Exception as exc:
-            notes_empreintes.append(
-                f"Empreintes des bases source non relevées ({exc})."
-            )
+            remettre_canaux()
+            return {
+                "ok": False,
+                "etape": "empreintes",
+                "message": (
+                    "La bascule s'est arrêtée avant toute copie : les empreintes "
+                    "des bases source n'ont pas pu être relevées. "
+                    + str(exc)
+                ),
+                "detail": str(exc),
+                "journal": journal,
+            }
     try:
         for cle, app_dossier, _defaut, _base in DONNEES:
             app = app_dossier.lower()
@@ -4051,6 +4250,15 @@ def _executer_bascule(config, runner=None, verifieur=None):
         icone_ok = etat_pre["apps"].get(app, {}).get("integrite", True)
         if not icone_ok:
             erreurs.append(f"{NOMS[app]} : base source abîmée")
+    # Bases des deux canaux : lisibles par l'operateur (groupe commun, 0640)
+    # sans changer le proprietaire app qui doit continuer a ecrire.
+    try:
+        partager_bases_lecture(config)
+    except Exception as exc:
+        erreurs.append(
+            "Partage en lecture des bases impossible après la bascule "
+            f"({exc}). Vérifie Docker et relance la bascule."
+        )
     # Fichiers uploads/icônes : chaque fichier attendu (celui de la source
     # avant copie) doit être présent dans la cible. Un fichier déjà présent
     # dans la cible et conservé est signalé, sans annuler la bascule.
@@ -4176,11 +4384,11 @@ def _executer_bascule(config, runner=None, verifieur=None):
                     log("avertissement: " + note)
             except Exception as exc:
                 note = (
-                    f"Empreintes des bases cible non relevées après démarrage ({exc})."
+                    "Empreintes des bases cible non relevées après démarrage "
+                    f"({exc})."
                 )
-                notes_empreintes.append(note)
-                avertissements.append(note)
-                log("avertissement: " + note)
+                erreurs.append(note)
+                log("erreur: " + note)
     except Exception as exc:
         log(f"verification apres demarrage impossible: {exc}")
         erreurs.append(f"Vérification après démarrage impossible : {exc}")
