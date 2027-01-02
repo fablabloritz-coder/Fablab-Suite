@@ -24,6 +24,21 @@ const { document, window, getElement } = fauxDom;
 const appels = [];
 let planActuel = { ok: true };
 let copieTexte = "";
+let apercuBascule = {
+  ok: true,
+  source: "stable",
+  cible: "beta",
+  versions: [
+    { app: "FabHome", source: "1.2.0", cible: "1.3.0" },
+    { app: "FabInventory", source: "1.2.0", cible: "1.3.0" },
+  ],
+  bases: [
+    { app: "FabHome", etat: "compatible", compatible: true, message: "Compatible : aucune mise à jour de la base prévue" },
+    { app: "FabInventory", etat: "compatible", compatible: true, message: "Compatible : aucune mise à jour de la base prévue" },
+  ],
+  messages: [],
+  sauvegarde: "Sauvegarde automatique des deux versions avant tout changement.",
+};
 let raccourciActuel = {
   available: true,
   exists: false,
@@ -49,6 +64,9 @@ const eel = new Proxy(
       return (...args) => {
         appels.push([String(nom), args]);
         if (nom === "simple_plan") return () => Promise.resolve(planActuel);
+        if (nom === "simple_switch_preview") {
+          return () => Promise.resolve(apercuBascule);
+        }
         if (nom === "desktop_shortcut_status") {
           return () => Promise.resolve(raccourciActuel);
         }
@@ -655,15 +673,53 @@ async function main() {
   getElement("simpleCanalStable").checked = false;
   getElement("simpleCanalBeta").checked = true;
   contexte.renderSimpleSetup();
+  const appelsAvantBascule = appels.length;
   const promesseBascule = contexte.runSimpleSwitch();
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+  const corpsBascule = getElement("confirmBody").textContent;
   getElement("confirmOk").declencher("click");
   getElement("confirmModal").declencher("hidden.bs.modal");
   await promesseBascule;
-  const appelBascule = appels.filter(([nom]) => nom === "simple_switch").pop();
+  const appelsBascule = appels.slice(appelsAvantBascule);
+  const nomsBascule = appelsBascule.map(([nom]) => nom);
+  const appelBascule = appelsBascule.filter(([nom]) => nom === "simple_switch").pop();
   resultat.bascule = {
     appel: appelBascule ? appelBascule[1] : null,
     visible: !getElement("simpleSwitch").classList.contains("d-none"),
     bouton: getElement("simpleSwitchButton").textContent,
+    corps: corpsBascule,
+    apercuAppele: nomsBascule.includes("simple_switch_preview"),
+    ordre: [
+      nomsBascule.indexOf("simple_switch_preview"),
+      nomsBascule.indexOf("simple_switch"),
+    ],
+  };
+
+  // Un contrôle refusé n'ouvre pas la bascule : le message reste à l'écran.
+  contexte.simple_done({ ok: true, titre: "C'est prêt", message: "ok", action: "" });
+  apercuBascule = {
+    ok: false,
+    titre: "Changement refusé avant la bascule",
+    message: "FabHome : la table widgets_disponibles manque dans la base source.",
+    action: "Corrige le problème indiqué, puis relance « Changer de version ». Rien n'a été modifié.",
+  };
+  const avantRefus = appels.filter(([nom]) => nom === "simple_switch").length;
+  await contexte.runSimpleSwitch();
+  resultat.basculeRefusee = {
+    basculeAppelee:
+      appels.filter(([nom]) => nom === "simple_switch").length > avantRefus,
+    resultat: texteDe(getElement("simpleResult")),
+  };
+  apercuBascule = {
+    ok: true,
+    source: "stable",
+    cible: "beta",
+    versions: [{ app: "FabHome", source: "1.2.0", cible: "1.3.0" }],
+    bases: [{ app: "FabHome", etat: "compatible", compatible: true, message: "Compatible" }],
+    messages: [],
+    sauvegarde: "Sauvegarde automatique des deux versions avant tout changement.",
   };
 
   // Parcours local de la beta : ni domaine, ni DNS, ni NPM. Le champ domaine

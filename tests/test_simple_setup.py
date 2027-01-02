@@ -287,6 +287,23 @@ class MiseEnRouteJsTest(unittest.TestCase):
     def test_bascule_envoie_le_canal(self):
         self.assertEqual(self.mesures["bascule"]["appel"], ["beta"])
 
+    def test_bascule_montre_les_changements_avant_confirmation(self):
+        bascule = self.mesures["bascule"]
+        self.assertTrue(bascule["apercuAppele"])
+        self.assertLess(bascule["ordre"][0], bascule["ordre"][1])
+        corps = bascule["corps"]
+        self.assertIn("Ce qui change", corps)
+        self.assertIn("FabHome : 1.2.0 → 1.3.0", corps)
+        self.assertIn("Bases de données", corps)
+        self.assertIn("Compatible", corps)
+        self.assertIn("Sauvegarde", corps)
+        self.assertIn("Basculer sur la bêta ?", corps)
+
+    def test_bascule_refusee_par_le_controle_n_appelle_pas_la_bascule(self):
+        refus = self.mesures["basculeRefusee"]
+        self.assertFalse(refus["basculeAppelee"])
+        self.assertIn("widgets_disponibles", refus["resultat"])
+
     def test_cinq_adresses_dans_l_ordre(self):
         adresses = self.mesures["adresses"]
         self.assertEqual(
@@ -1249,6 +1266,86 @@ class MiseEnRouteBackendTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             backend._simple_switch_worker("beta")
         self.assertFalse(backend.fins[-1][0])
+        commandes = [c[1] for c in captures if c[0] == "cmd"]
+        self.assertFalse(any(" basculer " in c for c in commandes), commandes)
+
+    def _apercu_bascule(self, ok=True, erreurs=None):
+        charge = {
+            "ok": ok,
+            "errors": list(erreurs or []),
+            "avertissements": [],
+            "apps": {
+                app: {
+                    "version_source": f"1.{index}.0",
+                    "version_cible": f"1.{index + 1}.0",
+                    "schema_source": 5,
+                    "schema_cible": 7,
+                    "etat_bases": "compatible" if ok else "incompatible",
+                    "structure_ok": ok,
+                    "structure_raisons": [] if ok else ["table absente"],
+                    "changements": [],
+                    "ecriture": "hote",
+                }
+                for index, app in enumerate(fabsuite_ssh_gui.modes.APP_IDS)
+            },
+            "changements": {"compatible": ok, "bases": {}, "versions": {}},
+            "sauvegarde": {
+                "prevue": True,
+                "faite": False,
+                "message": "Les deux versions seront sauvegardées automatiquement avant tout changement.",
+            },
+        }
+        return "[bascule] JSON: " + json.dumps(charge, ensure_ascii=False) + "\n"
+
+    def test_apercu_bascule_montre_versions_bases_et_sauvegarde(self):
+        captures = []
+        reponses = [(0, self._apercu_bascule())]
+        backend = self._backend_bascule(captures, reponses)
+        etat = self._etat(active_channel="stable")
+        backend.beta_status = lambda: etat
+        resultat = backend.simple_switch_preview("beta")
+        self.assertTrue(resultat["ok"], resultat)
+        self.assertEqual(resultat["source"], "stable")
+        self.assertEqual(resultat["cible"], "beta")
+        self.assertEqual(resultat["versions"][0]["app"], "FabHome")
+        self.assertEqual(resultat["versions"][0]["source"], "1.0.0")
+        self.assertEqual(resultat["versions"][0]["cible"], "1.1.0")
+        self.assertEqual(resultat["bases"][0]["etat"], "compatible")
+        self.assertTrue(resultat["bases"][0]["compatible"])
+        self.assertIn("sauvegard", resultat["sauvegarde"].lower())
+        commandes = [c[1] for c in captures if c[0] == "cmd"]
+        self.assertTrue(any(" preflight " in c for c in commandes), commandes)
+        self.assertFalse(any(" basculer " in c for c in commandes), commandes)
+
+    def test_apercu_bascule_refuse_si_structure_incompatible(self):
+        captures = []
+        erreurs = [
+            "FabHome : la base source n'est pas compatible avec le code de la "
+            "version cible (table « widgets_disponibles » absente). "
+            "La bascule serait annulée ; rien n'a été copié."
+        ]
+        reponses = [(1, self._apercu_bascule(ok=False, erreurs=erreurs))]
+        backend = self._backend_bascule(captures, reponses)
+        backend.beta_status = lambda: self._etat(active_channel="stable")
+        resultat = backend.simple_switch_preview("beta")
+        self.assertFalse(resultat["ok"])
+        self.assertIn("widgets_disponibles", resultat["message"])
+        self.assertIn("Changement refusé", resultat["titre"])
+        self.assertIn("Rien n'a été modifié", resultat["action"])
+        self.assertEqual(resultat["preflight"]["bases"][0]["etat"], "incompatible")
+        commandes = [c[1] for c in captures if c[0] == "cmd"]
+        self.assertFalse(any(" basculer " in c for c in commandes), commandes)
+
+    def test_apercu_bascule_annonce_reparation_si_bascule_interrompue(self):
+        captures = []
+        backend = self._backend_bascule(captures, [(0, "")])
+        backend.beta_status = lambda: self._etat(
+            active_channel="stable", bascule_incomplete=True
+        )
+        resultat = backend.simple_switch_preview("beta")
+        self.assertTrue(resultat["ok"], resultat)
+        self.assertTrue(resultat["reparation_requise"])
+        self.assertIn("bascule interrompue", resultat["messages"][0])
         commandes = [c[1] for c in captures if c[0] == "cmd"]
         self.assertFalse(any(" basculer " in c for c in commandes), commandes)
 

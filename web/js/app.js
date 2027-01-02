@@ -4322,19 +4322,85 @@ async function runSimpleInstallUpdate() {
   }
 }
 
+function simpleSwitchApercuTexte(apercu, versBeta) {
+  const donnees = apercu || {};
+  const lignes = [];
+  if (donnees.reparation_requise) {
+    lignes.push("Une bascule interrompue sera d'abord annulée proprement, puis les contrôles seront refaits.");
+    (donnees.messages || []).forEach(texte => {
+      if (texte && !lignes.includes(texte)) lignes.push(texte);
+    });
+  } else {
+    lignes.push("Ce qui change :");
+    const versions = donnees.versions || [];
+    if (versions.length) {
+      versions.forEach(v => lignes.push(`- ${v.app} : ${v.source} → ${v.cible}`));
+    } else {
+      lignes.push("- versions non lues avant la bascule");
+    }
+    lignes.push("");
+    lignes.push("Bases de données :");
+    const bases = donnees.bases || [];
+    if (bases.length) {
+      bases.forEach(b => lignes.push(`- ${b.app} : ${b.message || b.etat || "état inconnu"}`));
+    } else {
+      lignes.push("- compatibilité non vérifiée");
+    }
+    const messages = donnees.messages || [];
+    if (messages.length) {
+      lignes.push("");
+      lignes.push("Points à connaître :");
+      messages.slice(0, 6).forEach(texte => lignes.push(`- ${texte}`));
+    }
+    lignes.push("");
+    lignes.push(`Sauvegarde : ${donnees.sauvegarde || "les deux versions seront sauvegardées automatiquement avant tout changement."}`);
+  }
+  lignes.push("");
+  lignes.push(
+    versBeta
+      ? "La stable va être sauvegardée puis arrêtée, ses données copiées vers la bêta, et la bêta démarrera. La stable est conservée : tu pourras revenir."
+      : "La bêta va être sauvegardée puis arrêtée, ses données copiées vers la stable, et la stable démarrera. La bêta est conservée : tu pourras revenir."
+  );
+  lignes.push(versBeta ? "Basculer sur la bêta ?" : "Revenir à la stable ?");
+  return lignes.join("\n");
+}
+
 async function runSimpleSwitch() {
   if (simpleRunning) return;
   const cible = simpleChoixCanal();
   const versBeta = cible === "beta";
-  const message = versBeta
-    ? "La stable va être sauvegardée puis arrêtée, ses données copiées vers la bêta, et la bêta démarrera. La stable est conservée : tu pourras revenir.\n\nBasculer sur la bêta ?"
-    : "La bêta va être sauvegardée puis arrêtée, ses données copiées vers la stable, et la stable démarrera. La bêta est conservée : tu pourras revenir.\n\nRevenir à la stable ?";
+  simpleRunning = true;
+  renderSimpleSetup();
+  let apercu = {};
+  try {
+    apercu = (await eel.simple_switch_preview(cible)()) || {};
+  } catch (e) {
+    simpleRunning = false;
+    afficherSimpleResultat({
+      ok: false,
+      titre: "La bascule n'a pas pu être vérifiée",
+      message: "Le centre de contrôle n'a pas répondu.",
+      action: "Ferme et rouvre le centre de contrôle, puis réessaie.",
+    });
+    renderSimpleSetup();
+    return;
+  }
+  if (apercu.ok === false) {
+    simpleRunning = false;
+    afficherSimpleResultat(apercu);
+    renderSimpleSetup();
+    return;
+  }
+  const message = simpleSwitchApercuTexte(apercu, versBeta);
   const ok = await confirmDialog(
     versBeta ? "Basculer sur la bêta" : "Revenir à la stable",
     message
   );
-  if (!ok) return;
-  simpleRunning = true;
+  if (!ok) {
+    simpleRunning = false;
+    renderSimpleSetup();
+    return;
+  }
   simpleProgressSeen = [];
   const liste = document.getElementById("simpleProgressSteps");
   if (liste) liste.innerHTML = "";
