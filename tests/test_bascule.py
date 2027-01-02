@@ -261,6 +261,137 @@ class PreflightTest(BasculeBase):
         )
 
 
+class PreflightChangementsTest(BasculeBase):
+    """Avant la bascule : versions, structure des bases, droits d'écriture."""
+
+    def _ecrire_versions(self, dossier, version):
+        for app, (sous_dossier, relatif) in bascule.VERSION_FICHIER.items():
+            chemin = Path(dossier, relatif)
+            chemin.parent.mkdir(parents=True, exist_ok=True)
+            contenu = chemin.read_text(encoding="utf-8") if chemin.exists() else ""
+            chemin.write_text(
+                contenu + f'APP_VERSION = "{version}"\n', encoding="utf-8"
+            )
+
+    def test_versions_structure_et_sauvegarde_annoncees(self):
+        self._ecrire_versions(self.stable, "1.2.0")
+        self._ecrire_versions(self.beta, "1.3.0")
+        etat = bascule.preflight(self.config)
+        self.assertTrue(etat["ok"], etat)
+        changements = etat["changements"]
+        self.assertEqual(
+            changements["versions"]["fabhome"]["source"], "1.2.0"
+        )
+        self.assertEqual(
+            changements["versions"]["fabhome"]["cible"], "1.3.0"
+        )
+        self.assertEqual(changements["versions"]["fabinventory"]["cible"], "1.3.0")
+        self.assertEqual(changements["bases"]["fabhome"]["etat"], "mise_a_jour")
+        self.assertTrue(changements["bases"]["fabhome"]["compatible"])
+        self.assertIn(
+            "mise à jour",
+            " ".join(changements["bases"]["fabhome"]["changements"]).lower(),
+        )
+        self.assertTrue(changements["sauvegarde"]["prevue"])
+        self.assertIn("sauvegard", changements["sauvegarde"]["message"].lower())
+        self.assertEqual(changements["bases"]["fabhome"]["ecriture"], "hote")
+        self.assertEqual(etat["apps"]["fabhome"]["version_source"], "1.2.0")
+
+    def test_structure_incompatible_detectee_avant_toute_action(self):
+        _ecrire_code(self.stable, {app: 7 for app in SCHEMAS})
+        for app, (rel, nom) in DATA_DIRS.items():
+            chemin = Path(self.stable, rel, nom)
+            if chemin.exists():
+                chemin.unlink()
+            _creer_base(chemin, ["a", "b", "c"], 7, app)
+        rel, nom = DATA_DIRS["fabhome"]
+        conn = sqlite3.connect(Path(self.beta, rel, nom))
+        try:
+            conn.execute(
+                "CREATE TABLE widgets_disponibles (id INTEGER PRIMARY KEY, code TEXT)"
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        etat = bascule.preflight(self.config)
+        self.assertFalse(etat["ok"], etat)
+        self.assertTrue(
+            any(
+                "FabHome" in e
+                and "widgets_disponibles" in e
+                and "pas compatible" in e
+                for e in etat["errors"]
+            ),
+            etat["errors"],
+        )
+        self.assertFalse(etat["changements"]["compatible"])
+        self.assertEqual(
+            etat["changements"]["bases"]["fabhome"]["etat"], "incompatible"
+        )
+        journal = []
+
+        def runner(commande):
+            journal.append(commande)
+            return 0, "ok"
+
+        resultat = bascule.basculer(self.config, runner=runner)
+        self.assertFalse(resultat["ok"])
+        self.assertEqual(resultat["etape"], "preflight")
+        self.assertEqual(journal, [])
+        self.assertEqual(
+            self._compteurs(self.beta, "fabhome"),
+            {"fiches": 1, "widgets_disponibles": 0},
+        )
+
+    def test_base_cible_non_inscriptible_detectee(self):
+        cible_base = os.path.abspath(
+            str(Path(self.beta, "FabHome/data/fabhome.db"))
+        )
+        reel = bascule._acces_ecriture
+
+        def acces(chemin):
+            if os.path.abspath(os.fspath(chemin)) == cible_base:
+                return False
+            return reel(chemin)
+
+        with mock.patch.object(bascule, "_acces_ecriture", side_effect=acces):
+            etat = bascule.preflight(self.config)
+        self.assertFalse(etat["ok"], etat)
+        self.assertTrue(
+            any(
+                "FabHome" in e
+                and "fabhome.db" in e
+                and "lecture seule" in e
+                for e in etat["errors"]
+            ),
+            etat["errors"],
+        )
+        self.assertEqual(
+            etat["changements"]["bases"]["fabhome"]["ecriture"], "bloquee"
+        )
+        # Le préflight de lecture n'a rien modifié.
+        self.assertEqual(self._compteurs(self.stable, "fabhome"), {"fiches": 3})
+        self.assertEqual(self._compteurs(self.beta, "fabhome"), {"fiches": 1})
+
+    def test_base_non_inscriptible_par_hote_acceptee_si_conteneur_disponible(self):
+        self.config["executeur_copie"] = lambda plan: None
+        reel = bascule._acces_ecriture
+
+        def acces(chemin):
+            if os.path.abspath(os.fspath(chemin)).startswith(
+                os.path.abspath(self.beta) + os.sep
+            ):
+                return False
+            return reel(chemin)
+
+        with mock.patch.object(bascule, "_acces_ecriture", side_effect=acces):
+            etat = bascule.preflight(self.config)
+        self.assertTrue(etat["ok"], etat)
+        self.assertEqual(
+            etat["changements"]["bases"]["fabhome"]["ecriture"], "conteneur"
+        )
+
+
 class CopieTest(BasculeBase):
     def test_copie_donnees_et_sauvegarde_cible(self):
         rollback = str(self.root / "rollback")
@@ -1234,10 +1365,10 @@ class BasculerTest(BasculeBase):
         self.assertEqual(self._compteurs(self.beta, "fabhome"), {"fiches": 1})
         self.assertFalse(Path(self.config["marqueur"]).exists())
 
-    def test_structure_incompatible_rollback_et_message_clair(self):
+    def test_structure_incompatible_refusee_avant_bascule_et_message_clair(self):
         # La stable (schéma 9) a renommé une colonne connue de la bêta :
-        # l'ancienne version ne peut plus lire/écrire la base. La bascule
-        # démarre la cible, le contrôle échoue, puis tout revient en arrière.
+        # l'ancienne version ne peut plus lire/écrire la base. Le contrôle
+        # avant bascule refuse maintenant avant toute sauvegarde ou copie.
         _ecrire_code(self.stable, {app: 9 for app in SCHEMAS})
         for app, (rel, nom) in DATA_DIRS.items():
             chemin = Path(self.stable, rel, nom)
@@ -1260,16 +1391,14 @@ class BasculerTest(BasculeBase):
             },
         )
         self.assertFalse(resultat["ok"])
-        self.assertEqual(resultat["etape"], "verification")
+        self.assertEqual(resultat["etape"], "preflight")
         self.assertIn("FabHome", resultat["message"])
         self.assertIn("colonne", resultat["message"])
         self.assertIn("nom", resultat["message"])
         self.assertEqual(self._compteurs(self.beta, "fabhome"), {"fiches": 1})
         self.assertEqual(self._compteurs(self.stable, "fabhome"), {"fiches": 3})
         self.assertFalse(Path(self.config["marqueur"]).exists())
-        textes = [" ".join(c) for c in journal]
-        self.assertTrue(any("fabsuite_beta.sh stop" in t for t in textes))
-        self.assertTrue(any("fabsuite-ubuntu.sh start" in t for t in textes))
+        self.assertEqual(journal, [])
 
     def test_echec_verification_restaure_et_relance_source(self):
         journal = []

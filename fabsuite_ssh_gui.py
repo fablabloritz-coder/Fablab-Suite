@@ -1666,6 +1666,10 @@ class FabSuiteBackend:
             return self.simple_install_update(exposition, connexion, canal, domaine)
 
         @eel.expose
+        def simple_switch_preview(canal):
+            return self.simple_switch_preview(canal)
+
+        @eel.expose
         def simple_switch(canal):
             return self.simple_switch(canal)
 
@@ -6692,18 +6696,18 @@ exit 0
         )
         return {"ok": True, "started": True}
 
-    def simple_switch(self, canal):
-        """Bascule stable <-> bêta depuis le mode simple, sans perte."""
+    def _simple_switch_verifier(self, canal):
+        """Contrôles communs avant aperçu et exécution d'une bascule."""
         cible = self._simple_canal_demande(canal)
         if not cible:
-            return {
+            return None, None, None, {
                 "ok": False,
                 "titre": "Choix incomplet",
                 "message": "Choisis la stable ou la bêta.",
                 "action": "Sélectionne une version, puis réessaie.",
             }
         if self._is_local_mode():
-            return {
+            return None, None, None, {
                 "ok": False,
                 "titre": "Serveur non connecté",
                 "message": "La bascule se fait sur un serveur SSH.",
@@ -6712,7 +6716,7 @@ exit 0
         try:
             self._require_connection()
         except (NonConnecte, ConnexionSSHPerdue):
-            return {
+            return None, None, None, {
                 "ok": False,
                 "titre": "Serveur non connecté",
                 "message": "La connexion au serveur n'est pas ouverte.",
@@ -6721,21 +6725,21 @@ exit 0
         try:
             etat = self.beta_status()
         except Exception as exc:
-            return {
+            return None, None, None, {
                 "ok": False,
                 "titre": "État du serveur illisible",
                 "message": str(exc),
                 "action": "Réessaie dans un instant.",
             }
         if etat.get("error"):
-            return {
+            return None, None, None, {
                 "ok": False,
                 "titre": "État du serveur illisible",
                 "message": str(etat["error"]),
                 "action": "Réessaie dans un instant.",
             }
         if not etat.get(f"{cible}_installed"):
-            return {
+            return None, None, None, {
                 "ok": False,
                 "titre": "Version non installée",
                 "message": f"{self._simple_channel_label(cible)} n'est pas installée sur ce serveur.",
@@ -6743,7 +6747,7 @@ exit 0
             }
         active = str(etat.get("active_channel") or "").strip().lower()
         if active not in ("stable", "beta"):
-            return {
+            return None, None, None, {
                 "ok": False,
                 "titre": "Version active inconnue",
                 "message": (
@@ -6753,12 +6757,26 @@ exit 0
                 "action": "Rafraîchis l'état, puis réessaie.",
             }
         if active == cible:
-            return {
+            return None, None, None, {
                 "ok": False,
                 "titre": "Version déjà active",
                 "message": f"{self._simple_channel_label(cible)} est déjà la version active.",
                 "action": "Choisis l'autre version pour basculer.",
             }
+        if self._action_running:
+            return None, None, None, {
+                "ok": False,
+                "titre": "Action en cours",
+                "message": "Une autre action est déjà en cours.",
+                "action": "Attends la fin, puis réessaie.",
+            }
+        return cible, etat, active, None
+
+    def simple_switch_preview(self, canal):
+        """Contrôle en lecture seule avant confirmation : versions, bases, sauvegarde."""
+        cible, etat, active, erreur = self._simple_switch_verifier(canal)
+        if erreur:
+            return erreur
         if self._action_running:
             return {
                 "ok": False,
@@ -6766,6 +6784,170 @@ exit 0
                 "message": "Une autre action est déjà en cours.",
                 "action": "Attends la fin, puis réessaie.",
             }
+        sauvegarde = (
+            "Les deux versions seront sauvegardées automatiquement avant tout changement."
+        )
+        if etat.get("bascule_incomplete"):
+            return {
+                "ok": True,
+                "source": active,
+                "cible": cible,
+                "reparation_requise": True,
+                "versions": [],
+                "bases": [],
+                "messages": [
+                    "Une bascule interrompue sera d'abord annulée proprement, "
+                    "puis les contrôles seront refaits avant de changer de version."
+                ],
+                "sauvegarde": sauvegarde,
+            }
+        source = active
+        dossier_stable = str(etat.get("stable_dir") or "").strip()
+        dossier_beta = str(etat.get("beta_dir") or "").strip()
+        if not dossier_stable or not dossier_beta:
+            return {
+                "ok": False,
+                "titre": "Dossiers illisibles",
+                "message": "Les dossiers stable et bêta n'ont pas pu être lus.",
+                "action": "Rafraîchis l'état, puis réessaie.",
+            }
+        try:
+            self._require_connection()
+            home = self._exec_remote_simple("echo $HOME").strip().rstrip("/")
+            racine_etat = f"{home}/.fabsuite-bascule"
+            marqueur = f"{home}/{modes.FICHIER_MARQUEUR_CANAL}"
+            fiche = f"{home}/{modes.FICHIER_FICHE_INSTALLATION}"
+            self._beta_remote_script()
+            remote_dir = self._ensure_remote_helper_ready()
+            self._upload_bascule_modules(remote_dir)
+            env_stable = self._simple_env_path("stable", etat)
+            env_beta = self._simple_env_path("beta", etat)
+            dossiers = {"stable": dossier_stable, "beta": dossier_beta}
+            envs = {"stable": env_stable, "beta": env_beta}
+            commande = (
+                f"cd {shlex.quote(remote_dir)} && NON_INTERACTIVE=1 "
+                f"python3 {shlex.quote(remote_dir + '/' + modes.SCRIPT_BASCULE)} preflight "
+                f"--source {source} --cible {cible} "
+                f"--dossier-source {shlex.quote(dossiers[source])} "
+                f"--dossier-cible {shlex.quote(dossiers[cible])} "
+                f"--env-source {shlex.quote(envs[source])} "
+                f"--env-cible {shlex.quote(envs[cible])} "
+                f"--scripts-dir {shlex.quote(remote_dir)} "
+                f"--marqueur {shlex.quote(marqueur)} "
+                f"--fiche {shlex.quote(fiche)} "
+                f"--racine-etat {shlex.quote(racine_etat)}"
+            )
+            commande = self._docker_distant(commande)
+            code, sortie = self._exec_remote_capture(
+                commande, timeout_sec=180, log_output=False
+            )
+        except Exception as exc:
+            return {
+                "ok": False,
+                "titre": "Contrôle impossible",
+                "message": str(exc),
+                "action": "Vérifie la connexion au serveur, puis relance « Changer de version ». Rien n'a été modifié.",
+            }
+        resultat = self._resultat_bascule(sortie, code)
+        apercu = self._simple_switch_preview_data(resultat, source, cible)
+        if not resultat.get("ok"):
+            erreurs = [str(e) for e in (resultat.get("errors") or []) if str(e).strip()]
+            message = " ".join(erreurs[:3]) or str(
+                resultat.get("message") or "Le contrôle avant bascule a échoué."
+            )
+            return {
+                "ok": False,
+                "titre": "Changement refusé avant la bascule",
+                "message": message,
+                "action": (
+                    "Corrige le problème indiqué, puis relance « Changer de version ». "
+                    "Rien n'a été modifié."
+                ),
+                "errors": erreurs,
+                "preflight": apercu,
+            }
+        apercu["ok"] = True
+        apercu["source"] = source
+        apercu["cible"] = cible
+        return apercu
+
+    @staticmethod
+    def _simple_switch_preview_data(resultat, source, cible):
+        """Traduit le JSON de preflight en lignes simples pour la confirmation."""
+        apps = resultat.get("apps") or {}
+        changements = resultat.get("changements") or {}
+        sauvegarde = resultat.get("sauvegarde") or changements.get("sauvegarde") or {}
+        messages_sauvegarde = str(
+            sauvegarde.get("message")
+            or "Les deux versions seront sauvegardées automatiquement avant tout changement."
+        )
+        versions = []
+        bases = []
+        for app in modes.APP_IDS:
+            info = apps.get(app) or {}
+            if not info:
+                continue
+            libelle = modes.APP_LABELS.get(app, app)
+            source_version = str(info.get("version_source") or "").strip()
+            cible_version = str(info.get("version_cible") or "").strip()
+            if source_version or cible_version:
+                versions.append(
+                    {
+                        "app": libelle,
+                        "source": source_version or "non lue",
+                        "cible": cible_version or "non lue",
+                    }
+                )
+            else:
+                versions.append(
+                    {
+                        "app": libelle,
+                        "source": f"schéma {info.get('schema_source', 'inconnu')}",
+                        "cible": f"schéma {info.get('schema_cible', 'inconnu')}",
+                    }
+                )
+            etat = str(info.get("etat_bases") or "inconnu")
+            raisons = list(info.get("structure_raisons") or [])
+            if not info.get("structure_ok", True) or etat == "incompatible":
+                etat_gui = "incompatible"
+                detail = "; ".join(raisons[:2]) or "structure différente"
+                message = f"Incompatible : {detail}"
+            elif etat == "mise_a_jour":
+                etat_gui = "mise_a_jour"
+                message = (
+                    f"Compatible : mise à jour du schéma "
+                    f"{info.get('schema_source', '?')} vers "
+                    f"{info.get('schema_cible', '?')} au démarrage de la cible"
+                )
+            elif etat == "compatible":
+                etat_gui = "compatible"
+                message = "Compatible : aucune mise à jour de la base prévue"
+            else:
+                etat_gui = "inconnu"
+                message = "Compatibilité non vérifiée avant la bascule"
+            bases.append(
+                {
+                    "app": libelle,
+                    "etat": etat_gui,
+                    "compatible": etat_gui in ("compatible", "mise_a_jour"),
+                    "message": message,
+                    "ecriture": str(info.get("ecriture") or ""),
+                }
+            )
+        return {
+            "versions": versions,
+            "bases": bases,
+            "messages": [str(m) for m in (resultat.get("errors") or [])]
+            + [str(m) for m in (resultat.get("avertissements") or [])],
+            "sauvegarde": messages_sauvegarde,
+            "sauvegarde_prevue": True,
+        }
+
+    def simple_switch(self, canal):
+        """Bascule stable <-> bêta depuis le mode simple, sans perte."""
+        cible, etat, active, erreur = self._simple_switch_verifier(canal)
+        if erreur:
+            return erreur
         self._simple_flow_active = True
         self._run_async(
             "Changer de version",
