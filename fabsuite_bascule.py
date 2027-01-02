@@ -56,6 +56,9 @@ VERSION_FICHIER = {
 }
 PORTS = dict(modes.PORTS_PAR_APP)
 TABLE_IGNOREES = ("sqlite_", "schema_migrations", "schema_version", "app_meta")
+# Tables de cache : recalculées ou vidées au démarrage de l'application.
+# Elles restent fusionnées, mais leur nombre n'est pas bloquant à la fin.
+TABLES_VOLATILES = ("sources_cache",)
 ETAT_BASCULE_NOM = "bascule-etat.json"
 VERROU_BASCULE_NOM = "bascule.lock"
 # Regle de droits attendue sur les dossiers de donnees du serveur.
@@ -988,6 +991,42 @@ def _colonnes_cles(conn, table):
     return [str(row[1]) for row in colonnes]
 
 
+def _colonnes_uniques(conn, table, cles_choisies=()):
+    """Colonnes des index uniques d'une table, hors clé principale choisie."""
+    qtable = _ident_sql(table)
+    exclues = {tuple(cles_choisies or ())}
+    uniques = []
+    try:
+        indexs = conn.execute(f"PRAGMA index_list({qtable})").fetchall()
+    except sqlite3.Error:
+        return []
+    for index in indexs:
+        if len(index) < 4 or not int(index[2] or 0):
+            continue
+        if len(index) > 4 and int(index[4] or 0):
+            continue  # index partiel : contrainte non générale
+        noms = []
+        try:
+            infos = conn.execute(
+                f"PRAGMA index_info({_ident_sql(index[1])})"
+            ).fetchall()
+        except sqlite3.Error:
+            continue
+        for info in infos:
+            if info[2] in (None, ""):
+                noms = []
+                break
+            noms.append(str(info[2]))
+        if not noms:
+            continue
+        cle = tuple(noms)
+        if cle in exclues:
+            continue
+        exclues.add(cle)
+        uniques.append(noms)
+    return uniques
+
+
 def _operation_cles_base(conn):
     """Clés et nombre de lignes de chaque table métier d'une base."""
     tables = [
@@ -1214,6 +1253,9 @@ def fusionner_base(
             "details": [],
             "ajoutees": 0,
             "ignorees": 0,
+            "conflits": 0,
+            "attendus": {},
+            "message": f"{nom} : aucune sauvegarde d'avant bascule à fusionner.",
             "journal": [],
         }
     dossier_tmp = _dossier_travail_bascule(
@@ -1268,18 +1310,37 @@ def fusionner_base(
         details = []
         total_ajoutees = 0
         total_ignorees = 0
+        total_conflits = 0
         lignes_journal = []
+        attendus = {}
+        cible_est_base = base_choisie == "ancienne_cible"
+
+        def valeur_cle(ligne, positions):
+            try:
+                return tuple(ligne[i] for i in positions)
+            except TypeError:
+                return tuple(str(ligne[i]) for i in positions)
+
+        def compter_table(table):
+            return int(
+                conn_fusion.execute(
+                    f"SELECT COUNT(*) FROM {_ident_sql(table)}"
+                ).fetchone()[0]
+                or 0
+            )
+
         try:
             conn_fusion.execute("BEGIN IMMEDIATE")
             for table in tables:
+                detail = {
+                    "table": table,
+                    "ajoutees": 0,
+                    "ignorees": 0,
+                    "conflits": 0,
+                }
                 if table not in tables_autre:
-                    details.append(
-                        {
-                            "table": table,
-                            "ajoutees": 0,
-                            "ignorees": 0,
-                        }
-                    )
+                    attendus[table] = compter_table(table)
+                    details.append(detail)
                     continue
                 infos_autre = conn_autre.execute(
                     f"PRAGMA table_info({_ident_sql(table)})"
@@ -1291,15 +1352,21 @@ def fusionner_base(
                         (table,),
                     ).fetchone()
                     if not sql_create or not sql_create[0]:
-                        details.append(
-                            {
-                                "table": table,
-                                "ajoutees": 0,
-                                "ignorees": 0,
-                            }
-                        )
+                        attendus[table] = 0
+                        details.append(detail)
                         continue
                     conn_fusion.execute(sql_create[0])
+                    for (sql_index,) in conn_autre.execute(
+                        "SELECT sql FROM sqlite_master WHERE type='index' "
+                        "AND tbl_name=? AND sql IS NOT NULL",
+                        (table,),
+                    ).fetchall():
+                        try:
+                            conn_fusion.execute(sql_index)
+                        except sqlite3.Error as exc:
+                            raise RuntimeError(
+                                f"index de {table} non recréé : {exc}"
+                            ) from exc
                     colonnes_communes = list(colonnes_autre)
                 else:
                     colonnes_base = [
@@ -1312,73 +1379,180 @@ def fusionner_base(
                         c for c in colonnes_autre if c in set(colonnes_base)
                     ]
                 if not colonnes_communes:
-                    details.append(
-                        {
-                            "table": table,
-                            "ajoutees": 0,
-                            "ignorees": 0,
-                        }
-                    )
+                    attendus[table] = compter_table(table)
+                    details.append(detail)
                     continue
-                cles_autre = _colonnes_cles(conn_autre, table)
+                qtable = _ident_sql(table)
+                cles_base = _colonnes_cles(conn_fusion, table)
                 cles_communes = [
-                    c for c in cles_autre if c in set(colonnes_communes)
+                    c for c in cles_base if c in set(colonnes_communes)
                 ] or list(colonnes_communes)
                 positions_cles = [
                     colonnes_communes.index(c) for c in cles_communes
                 ]
+                index_uniques = []
+                for cols in _colonnes_uniques(conn_fusion, table, cles_communes):
+                    if not all(c in colonnes_communes for c in cols):
+                        continue
+                    positions = [colonnes_communes.index(c) for c in cols]
+                    if positions and tuple(positions) != tuple(positions_cles):
+                        index_uniques.append(positions)
                 expr = ", ".join(
                     _ident_sql(c) for c in colonnes_communes
                 )
-                deja = set()
-                for ligne in conn_fusion.execute(
-                    f"SELECT {expr} FROM {_ident_sql(table)}"
-                ).fetchall():
-                    try:
-                        deja.add(
-                            tuple(ligne[i] for i in positions_cles)
-                        )
-                    except TypeError:
-                        deja.add(
-                            tuple(str(ligne[i]) for i in positions_cles)
-                        )
                 marqueurs = ", ".join("?" for _ in colonnes_communes)
-                requete = (
-                    f"INSERT OR IGNORE INTO {_ident_sql(table)} "
+                requete_ignore = (
+                    f"INSERT OR IGNORE INTO {qtable} "
                     f"({expr}) VALUES ({marqueurs})"
                 )
+                requete_stricte = (
+                    f"INSERT INTO {qtable} "
+                    f"({expr}) VALUES ({marqueurs})"
+                )
+                base_par_cle = {}
+                base_par_unique = [{} for _ in index_uniques]
+                for ligne_base in conn_fusion.execute(
+                    f"SELECT {expr} FROM {qtable}"
+                ).fetchall():
+                    ligne_base = tuple(ligne_base)
+                    base_par_cle[
+                        valeur_cle(ligne_base, positions_cles)
+                    ] = ligne_base
+                for ligne_base in base_par_cle.values():
+                    for i, positions in enumerate(index_uniques):
+                        valeurs = tuple(ligne_base[p] for p in positions)
+                        if all(v is not None for v in valeurs):
+                            base_par_unique[i][valeurs] = valeur_cle(
+                                ligne_base, positions_cles
+                            )
+
+                def retirer_etat(cle, ligne):
+                    base_par_cle.pop(cle, None)
+                    for i, positions in enumerate(index_uniques):
+                        valeurs = tuple(ligne[p] for p in positions)
+                        if (
+                            all(v is not None for v in valeurs)
+                            and base_par_unique[i].get(valeurs) == cle
+                        ):
+                            base_par_unique[i].pop(valeurs, None)
+
+                def ajouter_etat(ligne):
+                    cle = valeur_cle(ligne, positions_cles)
+                    base_par_cle[cle] = tuple(ligne)
+                    for i, positions in enumerate(index_uniques):
+                        valeurs = tuple(ligne[p] for p in positions)
+                        if all(v is not None for v in valeurs):
+                            base_par_unique[i][valeurs] = cle
+
+                def supprimer_cle(cle):
+                    ligne_base = base_par_cle.get(cle)
+                    if ligne_base is None:
+                        return
+                    clause = " AND ".join(
+                        f"{_ident_sql(cles_communes[pos])} IS ?"
+                        for pos in positions_cles
+                    )
+                    valeurs = [ligne_base[pos] for pos in positions_cles]
+                    conn_fusion.execute(
+                        f"DELETE FROM {qtable} WHERE {clause}", valeurs
+                    )
+                    retirer_etat(cle, ligne_base)
+
+                def remplacer_par_ligne_cible(ligne):
+                    cle = valeur_cle(ligne, positions_cles)
+                    a_supprimer = set()
+                    if cle in base_par_cle:
+                        a_supprimer.add(cle)
+                    for i, positions in enumerate(index_uniques):
+                        valeurs = tuple(ligne[p] for p in positions)
+                        if all(v is not None for v in valeurs):
+                            existante = base_par_unique[i].get(valeurs)
+                            if existante is not None:
+                                a_supprimer.add(existante)
+                    for cle_a_retirer in sorted(a_supprimer, key=repr):
+                        supprimer_cle(cle_a_retirer)
+                    try:
+                        conn_fusion.execute(requete_stricte, tuple(ligne))
+                    except sqlite3.Error as exc:
+                        raise RuntimeError(
+                            f"remplacement impossible dans {table} : {exc}"
+                        ) from exc
+                    ajouter_etat(tuple(ligne))
+
                 ajoutees = 0
                 ignorees = 0
+                conflits = 0
                 lignes_autre = conn_autre.execute(
-                    f"SELECT {expr} FROM {_ident_sql(table)}"
+                    f"SELECT {expr} FROM {qtable}"
                 ).fetchall()
                 for ligne in lignes_autre:
-                    try:
-                        cle = tuple(ligne[i] for i in positions_cles)
-                    except TypeError:
-                        cle = tuple(str(ligne[i]) for i in positions_cles)
-                    if cle in deja:
-                        ignorees += 1
+                    ligne = tuple(ligne)
+                    cle = valeur_cle(ligne, positions_cles)
+                    if cle in base_par_cle:
+                        if base_par_cle[cle] == ligne:
+                            ignorees += 1
+                        else:
+                            # Même clé, contenu différent : conflit déclaré.
+                            conflits += 1
+                            if not cible_est_base:
+                                remplacer_par_ligne_cible(ligne)
                         continue
-                    curseur = conn_fusion.execute(requete, ligne)
+                    cles_collision = set()
+                    for i, positions in enumerate(index_uniques):
+                        valeurs = tuple(ligne[p] for p in positions)
+                        if all(v is not None for v in valeurs):
+                            existante = base_par_unique[i].get(valeurs)
+                            if existante is not None:
+                                cles_collision.add(existante)
+                    if cles_collision:
+                        # Clé absente mais index unique déjà pris : conflit.
+                        conflits += 1
+                        if not cible_est_base:
+                            for cle_a_retirer in sorted(
+                                cles_collision, key=repr
+                            ):
+                                supprimer_cle(cle_a_retirer)
+                            try:
+                                conn_fusion.execute(
+                                    requete_stricte, ligne
+                                )
+                            except sqlite3.Error as exc:
+                                raise RuntimeError(
+                                    f"remplacement impossible dans {table} : {exc}"
+                                ) from exc
+                            ajouter_etat(ligne)
+                        continue
+                    curseur = conn_fusion.execute(requete_ignore, ligne)
                     if curseur.rowcount and curseur.rowcount > 0:
                         ajoutees += 1
-                        deja.add(cle)
-                    else:
-                        ignorees += 1
-                details.append(
-                    {
-                        "table": table,
-                        "ajoutees": ajoutees,
-                        "ignorees": ignorees,
-                    }
-                )
+                        ajouter_etat(ligne)
+                        continue
+                    # Refus d'insertion sans collision connue : jamais en silence.
+                    try:
+                        conn_fusion.execute(requete_stricte, ligne)
+                    except sqlite3.Error as exc:
+                        raise RuntimeError(
+                            f"insertion impossible dans {table} : {exc}"
+                        ) from exc
+                    ajoutees += 1
+                    ajouter_etat(ligne)
+                detail["ajoutees"] = ajoutees
+                detail["ignorees"] = ignorees
+                detail["conflits"] = conflits
+                attendus[table] = compter_table(table)
+                details.append(detail)
                 total_ajoutees += ajoutees
                 total_ignorees += ignorees
-                if ajoutees or ignorees:
+                total_conflits += conflits
+                if ajoutees or ignorees or conflits:
+                    suffixe = (
+                        " (version de la cible conservée)"
+                        if conflits
+                        else ""
+                    )
                     lignes_journal.append(
                         f"{nom} / {table} : {ajoutees} ajoutée(s), "
-                        f"{ignorees} ignorée(s)"
+                        f"{ignorees} ignorée(s), {conflits} conflit(s){suffixe}"
                     )
             conn_fusion.execute("COMMIT")
         except Exception:
@@ -1388,6 +1562,20 @@ def fusionner_base(
                 pass
             raise
         _remplacer_base_cible(base_cible, fichier_fusion, config, app)
+        conflits_tables = ", ".join(
+            f"{d['table']} ({d['conflits']})"
+            for d in details
+            if d.get("conflits")
+        )
+        message = (
+            f"{nom} : {total_ajoutees} ligne(s) ajoutée(s), "
+            f"{total_ignorees} ignorée(s), {total_conflits} conflit(s)"
+        )
+        if conflits_tables:
+            message += (
+                f" — conflits : {conflits_tables} "
+                "(version de la cible conservée)"
+            )
         resultat = {
             "base": nom,
             "app": app,
@@ -1395,14 +1583,23 @@ def fusionner_base(
             "details": details,
             "ajoutees": total_ajoutees,
             "ignorees": total_ignorees,
+            "conflits": total_conflits,
+            "attendus": attendus,
+            "message": message,
             "journal": lignes_journal,
         }
         if log is not None:
             log(
                 f"fusion {app} {nom} : base {base_choisie}, "
                 f"{total_ajoutees} ligne(s) ajoutée(s), "
-                f"{total_ignorees} ignorée(s)"
+                f"{total_ignorees} ignorée(s), "
+                f"{total_conflits} conflit(s)"
             )
+            if conflits_tables:
+                log(
+                    "fusion conflits conservés pour la cible: "
+                    + conflits_tables
+                )
             for ligne in lignes_journal:
                 log("fusion: " + ligne)
         if journal is not None:
@@ -3639,6 +3836,7 @@ def _executer_bascule(config, runner=None, verifieur=None):
         }
 
     resultats_fusion = []
+    avertissements_fusion = []
     if fusion_active:
         marquer(
             "fusion",
@@ -3649,9 +3847,50 @@ def _executer_bascule(config, runner=None, verifieur=None):
             resultats_fusion = fusionner_donnees(
                 config, rollback_dir, journal=None, log=log
             )
+            for resultat_fusion in resultats_fusion:
+                cle_fusion = (
+                    str(resultat_fusion.get("app") or "").lower(),
+                    resultat_fusion.get("base"),
+                )
+                attendus = resultat_fusion.get("attendus")
+                if isinstance(attendus, dict):
+                    # Le total attendu est l'union par table, moins les
+                    # lignes en conflit avec la version de la cible.
+                    unions_attendues[cle_fusion] = {
+                        table: int(nombre)
+                        for table, nombre in attendus.items()
+                    }
+            conflits_fusion = sum(
+                int(r.get("conflits") or 0) for r in resultats_fusion
+            )
+            if conflits_fusion:
+                details_conflits = []
+                for resultat_fusion in resultats_fusion:
+                    tables_conflit = [
+                        f"{d['table']} ({d['conflits']})"
+                        for d in resultat_fusion.get("details", [])
+                        if int(d.get("conflits") or 0)
+                    ]
+                    if tables_conflit:
+                        details_conflits.append(
+                            f"{resultat_fusion.get('base')} : "
+                            + ", ".join(tables_conflit)
+                        )
+                note = (
+                    f"Fusion : {conflits_fusion} conflit(s) conservé(s) avec "
+                    "la version de la cible"
+                    + (
+                        f" ({' ; '.join(details_conflits)})."
+                        if details_conflits
+                        else "."
+                    )
+                )
+                avertissements_fusion.append(note)
+                log("avertissement: " + note)
             log(
                 f"fusion des donnees terminee: "
-                f"{len(resultats_fusion)} base(s)"
+                f"{len(resultats_fusion)} base(s), "
+                f"{conflits_fusion} conflit(s)"
             )
         except Exception as exc:
             retour_arriere(restaurer=True, nettoyer=True)
@@ -3702,7 +3941,7 @@ def _executer_bascule(config, runner=None, verifieur=None):
     except Exception as exc:
         reponses = {app: {"ok": False, "error": str(exc)} for app in APPS}
     erreurs = []
-    avertissements = []
+    avertissements = list(avertissements_fusion)
     for app, reponse in (reponses or {}).items():
         if not reponse.get("ok"):
             erreurs.append(f"{NOMS.get(app, app)} : {reponse.get('error', 'vérification en échec')}")
@@ -3764,6 +4003,17 @@ def _executer_bascule(config, runner=None, verifieur=None):
                     if reference is not None:
                         apres = compteurs_tables(base, config=config, app=app)
                         for table, nombre in reference.items():
+                            if table in TABLES_VOLATILES:
+                                if int(apres.get(table, 0)) != int(nombre):
+                                    note = (
+                                        f"{NOMS[app]} : {table} est un cache "
+                                        f"volatil ({apres.get(table, 0)} ligne(s) "
+                                        f"au lieu de {nombre} après démarrage), "
+                                        "écart toléré."
+                                    )
+                                    avertissements.append(note)
+                                    log("avertissement: " + note)
+                                continue
                             if table not in apres:
                                 erreurs.append(
                                     f"{NOMS[app]} : la table {table} a disparu après la bascule"
