@@ -1,0 +1,930 @@
+{
+  "apres-mural-sombre": {
+    "viewport": "1920x1080",
+    "mesures": {
+      "skin": "pundus",
+      "cartes": [
+        {
+          "code": "fabtrack_missions",
+          "theme": "sombre",
+          "largeur": 1327,
+          "hauteur": 1054,
+          "fond": "rgb(240, 181, 74)",
+          "bordure": "2px rgb(27, 23, 18)",
+          "rayon": "18px",
+          "ombre": "rgb(251, 241, 216) 0px 0px 0px 2px inset",
+          "grainOpacite": "0.24",
+          "grainMix": "multiply",
+          "mascotteOpacite": "0.38",
+          "mascotteImage": "url(\"https://fabboard.mawheart.fr/static/img/pundus-mascotte.svg\")",
+          "mascotteTaille": "44% 50%",
+          "mascotteFond": "106% 108%",
+          "entete": {
+            "fond": "rgba(0, 0, 0, 0)",
+            "hauteur": 36,
+            "titre": "Missions",
+            "titreCouleur": "rgb(27, 23, 18)",
+            "titrePolice": "\"Inter Tight\", Inter, sans-serif",
+            "titreTaille": "32px",
+            "rubanAvant": "none",
+            "rubanApres": "none",
+            "rubanFond": "rgba(0, 0, 0, 0)",
+            "rubanTransform": "none",
+            "notch": "20px"
+          },
+          "missions": {
+            "hero": {
+              "texte": "5missions à faire 3 en cours · 0 en retard",
+              "fond": "rgb(251, 241, 216)",
+              "hauteur": 72,
+              "check": true,
+              "badge": true,
+              "badgeVisible": true
+            },
+            "lignes": 8,
+            "hauteurLigne": 65,
+            "premiere": {
+              "h": 65,
+              "top": 209,
+              "bottom": 274,
+              "fond": "rgb(251, 241, 216)",
+              "bordGauche": "5px rgb(224, 102, 79)",
+              "rayon": "14px",
+              "titrePolice": "Inter, sans-serif",
+              "titreTaille": "10.8px"
+            },
+            "derniereCoupee": 0,
+            "volet": {
+              "present": true,
+              "largeur": 461,
+              "fond": "rgb(251, 241, 216)",
+              "titre": "Faire panneau GAZ pour Gymnase"
+            },
+            "compteursZone": null
+          }
+        },
+        {
+          "code": "horloge",
+          "theme": "sombre",
+          "largeur": 554,
+          "hauteur": 143,
+          "fond": "rgb(181, 158, 231)",
+          "bordure": "2px rgb(27, 23, 18)",
+          "rayon": "18px",
+          "ombre": "rgb(241, 235, 255) 0px 0px 0px 2px inset",
+          "grainOpacite": "0.24",
+          "grainMix": "multiply",
+          "mascotteOpacite": "0.38",
+          "mascotteImage": "url(\"https://fabboard.mawheart.fr/static/img/pundus-mascotte.svg\")",
+          "mascotteTaille": "44% 50%",
+          "mascotteFond": "106% 108%",
+          "entete": {
+            "fond": "rgba(0, 0, 0, 0)",
+            "hauteur": 24,
+            "titre": "Heure actuelle",
+            "titreCouleur": "rgb(27, 23, 18)",
+            "titrePolice": "\"Inter Tight\", Inter, sans-serif",
+            "titreTaille": "12px",
+            "rubanAvant": "none",
+            "rubanApres": "none",
+            "rubanFond": "rgba(0, 0, 0, 0)",
+            "rubanTransform": "none",
+            "notch": "20px"
+          },
+          "horloge": {
+            "date": "samedi 2 janvier",
+            "dateVisible": true,
+            "dateTaille": "15px",
+            "dateCouleur": "rgb(27, 23, 18)",
+            "dateTransform": "none",
+            "heure": "17:56:37",
+            "heureTaille": "49.8988px",
+            "heureCouleur": "rgb(27, 23, 18)",
+            "titre": "Heure actuelle",
+            "titrePolice": "\"Inter Tight\", Inter, sans-serif",
+            "titreTaille": "12px"
+          }
+        },
+        {
+          "code": "timer",
+          "theme": "sombre",
+          "largeur": 554,
+          "hauteur": 149,
+          "fond": "rgb(240, 181, 74)",
+          "bordure": "2px rgb(27, 23, 18)",
+          "rayon": "18px",
+          "ombre": "rgb(251, 241, 216) 0px 0px 0px 2px inset",
+          "grainOpacite": "0.24",
+          "grainMix": "multiply",
+          "mascotteOpacite": "0.38",
+          "mascotteImage": "url(\"https://fabboard.mawheart.fr/static/img/pundus-mascotte.svg\")",
+          "mascotteTaille": "44% 50%",
+          "mascotteFond": "106% 108%",
+          "entete": {
+            "fond": "rgba(0, 0, 0, 0)",
+            "hauteur": 24,
+            "titre": "Compte à rebours",
+            "titreCouleur": "rgb(27, 23, 18)",
+            "titrePolice": "\"Inter Tight\", Inter, sans-serif",
+            "titreTaille": "15px",
+            "rubanAvant": "none",
+            "rubanApres": "none",
+            "rubanFond": "rgba(0, 0, 0, 0)",
+            "rubanTransform": "none",
+            "notch": "20px"
+          },
+          "timer": {
+            "unites": 3,
+            "display": "flex",
+            "cases": [
+              {
+                "texte": "--jours",
+                "fond": "rgb(251, 241, 216)",
+                "rayon": "14px"
+              },
+              {
+                "texte": "--heures",
+                "fond": "rgb(251, 241, 216)",
+                "rayon": "14px"
+              },
+              {
+                "texte": "--min",
+                "fond": "rgb(251, 241, 216)",
+                "rayon": "14px"
+              }
+            ],
+            "termine": null
+          }
+        },
+        {
+          "code": "fabtrack_missions",
+          "theme": "sombre",
+          "largeur": 554,
+          "hauteur": 737,
+          "fond": "rgb(185, 122, 93)",
+          "bordure": "2px rgb(27, 23, 18)",
+          "rayon": "18px",
+          "ombre": "rgb(246, 231, 195) 0px 0px 0px 2px inset",
+          "grainOpacite": "0.24",
+          "grainMix": "multiply",
+          "mascotteOpacite": "0.38",
+          "mascotteImage": "url(\"https://fabboard.mawheart.fr/static/img/pundus-mascotte.svg\")",
+          "mascotteTaille": "44% 50%",
+          "mascotteFond": "106% 108%",
+          "entete": {
+            "fond": "rgba(0, 0, 0, 0)",
+            "hauteur": 32,
+            "titre": "Missions (services)",
+            "titreCouleur": "rgb(27, 23, 18)",
+            "titrePolice": "\"Inter Tight\", Inter, sans-serif",
+            "titreTaille": "32px",
+            "rubanAvant": "none",
+            "rubanApres": "none",
+            "rubanFond": "rgba(0, 0, 0, 0)",
+            "rubanTransform": "none",
+            "notch": "20px"
+          },
+          "missions": {
+            "hero": {
+              "texte": "1mission à faire 2 en cours · 0 en retard",
+              "fond": "rgb(246, 231, 195)",
+              "hauteur": 113,
+              "check": true,
+              "badge": true,
+              "badgeVisible": true
+            },
+            "lignes": 2,
+            "hauteurLigne": 96,
+            "premiere": {
+              "h": 96,
+              "top": 685,
+              "bottom": 781,
+              "fond": "rgb(246, 231, 195)",
+              "bordGauche": "5px rgb(224, 102, 79)",
+              "rayon": "14px",
+              "titrePolice": "Inter, sans-serif",
+              "titreTaille": "9.6px"
+            },
+            "derniereCoupee": 0,
+            "volet": {
+              "present": false,
+              "largeur": 0,
+              "fond": "rgb(51, 48, 39)",
+              "titre": ""
+            },
+            "compteursZone": null
+          }
+        }
+      ],
+      "jetons": {
+        "--fb-ref-navy": "#0d1a2b",
+        "--fb-ref-ochre": "#f0b54a",
+        "--fb-ref-lavande": "",
+        "--fb-ref-terracotta": "#b97a5d",
+        "--fb-ref-creme": "",
+        "--fb-ref-creme-clair": "",
+        "--fb-ref-encre": "",
+        "--fb-ref-attenue": "",
+        "--fb-ref-filet": "",
+        "--fb-skin-radius-card": "calc(18px + 2px)"
+      }
+    },
+    "erreurs": []
+  },
+  "apres-mural-clair": {
+    "viewport": "1920x1080",
+    "mesures": {
+      "skin": "pundus",
+      "cartes": [
+        {
+          "code": "fabtrack_missions",
+          "theme": "clair",
+          "largeur": 1327,
+          "hauteur": 1054,
+          "fond": "rgb(240, 181, 74)",
+          "bordure": "2px rgb(27, 23, 18)",
+          "rayon": "18px",
+          "ombre": "rgb(251, 241, 216) 0px 0px 0px 2px inset",
+          "grainOpacite": "0.22",
+          "grainMix": "multiply",
+          "mascotteOpacite": "0.36",
+          "mascotteImage": "url(\"https://fabboard.mawheart.fr/static/img/pundus-mascotte.svg\")",
+          "mascotteTaille": "44% 50%",
+          "mascotteFond": "106% 108%",
+          "entete": {
+            "fond": "rgba(0, 0, 0, 0)",
+            "hauteur": 36,
+            "titre": "Missions",
+            "titreCouleur": "rgb(27, 23, 18)",
+            "titrePolice": "\"Inter Tight\", Inter, sans-serif",
+            "titreTaille": "32px",
+            "rubanAvant": "none",
+            "rubanApres": "none",
+            "rubanFond": "rgba(0, 0, 0, 0)",
+            "rubanTransform": "none",
+            "notch": "20px"
+          },
+          "missions": {
+            "hero": {
+              "texte": "5missions à faire 3 en cours · 0 en retard",
+              "fond": "rgb(251, 241, 216)",
+              "hauteur": 72,
+              "check": true,
+              "badge": true,
+              "badgeVisible": true
+            },
+            "lignes": 8,
+            "hauteurLigne": 65,
+            "premiere": {
+              "h": 65,
+              "top": 209,
+              "bottom": 274,
+              "fond": "rgb(251, 241, 216)",
+              "bordGauche": "5px rgb(224, 102, 79)",
+              "rayon": "14px",
+              "titrePolice": "Inter, sans-serif",
+              "titreTaille": "10.8px"
+            },
+            "derniereCoupee": 0,
+            "volet": {
+              "present": true,
+              "largeur": 461,
+              "fond": "rgb(251, 241, 216)",
+              "titre": "Faire panneau GAZ pour Gymnase"
+            },
+            "compteursZone": null
+          }
+        },
+        {
+          "code": "horloge",
+          "theme": "clair",
+          "largeur": 554,
+          "hauteur": 143,
+          "fond": "rgb(181, 158, 231)",
+          "bordure": "2px rgb(27, 23, 18)",
+          "rayon": "18px",
+          "ombre": "rgb(241, 235, 255) 0px 0px 0px 2px inset",
+          "grainOpacite": "0.22",
+          "grainMix": "multiply",
+          "mascotteOpacite": "0.36",
+          "mascotteImage": "url(\"https://fabboard.mawheart.fr/static/img/pundus-mascotte.svg\")",
+          "mascotteTaille": "44% 50%",
+          "mascotteFond": "106% 108%",
+          "entete": {
+            "fond": "rgba(0, 0, 0, 0)",
+            "hauteur": 24,
+            "titre": "Heure actuelle",
+            "titreCouleur": "rgb(27, 23, 18)",
+            "titrePolice": "\"Inter Tight\", Inter, sans-serif",
+            "titreTaille": "12px",
+            "rubanAvant": "none",
+            "rubanApres": "none",
+            "rubanFond": "rgba(0, 0, 0, 0)",
+            "rubanTransform": "none",
+            "notch": "20px"
+          },
+          "horloge": {
+            "date": "samedi 2 janvier",
+            "dateVisible": true,
+            "dateTaille": "15px",
+            "dateCouleur": "rgb(27, 23, 18)",
+            "dateTransform": "none",
+            "heure": "17:56:41",
+            "heureTaille": "49.8988px",
+            "heureCouleur": "rgb(27, 23, 18)",
+            "titre": "Heure actuelle",
+            "titrePolice": "\"Inter Tight\", Inter, sans-serif",
+            "titreTaille": "12px"
+          }
+        },
+        {
+          "code": "timer",
+          "theme": "clair",
+          "largeur": 554,
+          "hauteur": 149,
+          "fond": "rgb(240, 181, 74)",
+          "bordure": "2px rgb(27, 23, 18)",
+          "rayon": "18px",
+          "ombre": "rgb(251, 241, 216) 0px 0px 0px 2px inset",
+          "grainOpacite": "0.22",
+          "grainMix": "multiply",
+          "mascotteOpacite": "0.36",
+          "mascotteImage": "url(\"https://fabboard.mawheart.fr/static/img/pundus-mascotte.svg\")",
+          "mascotteTaille": "44% 50%",
+          "mascotteFond": "106% 108%",
+          "entete": {
+            "fond": "rgba(0, 0, 0, 0)",
+            "hauteur": 24,
+            "titre": "Compte à rebours",
+            "titreCouleur": "rgb(27, 23, 18)",
+            "titrePolice": "\"Inter Tight\", Inter, sans-serif",
+            "titreTaille": "15px",
+            "rubanAvant": "none",
+            "rubanApres": "none",
+            "rubanFond": "rgba(0, 0, 0, 0)",
+            "rubanTransform": "none",
+            "notch": "20px"
+          },
+          "timer": {
+            "unites": 3,
+            "display": "flex",
+            "cases": [
+              {
+                "texte": "--jours",
+                "fond": "rgb(251, 241, 216)",
+                "rayon": "14px"
+              },
+              {
+                "texte": "--heures",
+                "fond": "rgb(251, 241, 216)",
+                "rayon": "14px"
+              },
+              {
+                "texte": "--min",
+                "fond": "rgb(251, 241, 216)",
+                "rayon": "14px"
+              }
+            ],
+            "termine": null
+          }
+        },
+        {
+          "code": "fabtrack_missions",
+          "theme": "clair",
+          "largeur": 554,
+          "hauteur": 737,
+          "fond": "rgb(185, 122, 93)",
+          "bordure": "2px rgb(27, 23, 18)",
+          "rayon": "18px",
+          "ombre": "rgb(246, 231, 195) 0px 0px 0px 2px inset",
+          "grainOpacite": "0.22",
+          "grainMix": "multiply",
+          "mascotteOpacite": "0.36",
+          "mascotteImage": "url(\"https://fabboard.mawheart.fr/static/img/pundus-mascotte.svg\")",
+          "mascotteTaille": "44% 50%",
+          "mascotteFond": "106% 108%",
+          "entete": {
+            "fond": "rgba(0, 0, 0, 0)",
+            "hauteur": 32,
+            "titre": "Missions (services)",
+            "titreCouleur": "rgb(27, 23, 18)",
+            "titrePolice": "\"Inter Tight\", Inter, sans-serif",
+            "titreTaille": "32px",
+            "rubanAvant": "none",
+            "rubanApres": "none",
+            "rubanFond": "rgba(0, 0, 0, 0)",
+            "rubanTransform": "none",
+            "notch": "20px"
+          },
+          "missions": {
+            "hero": {
+              "texte": "1mission à faire 2 en cours · 0 en retard",
+              "fond": "rgb(246, 231, 195)",
+              "hauteur": 113,
+              "check": true,
+              "badge": true,
+              "badgeVisible": true
+            },
+            "lignes": 2,
+            "hauteurLigne": 96,
+            "premiere": {
+              "h": 96,
+              "top": 685,
+              "bottom": 781,
+              "fond": "rgb(246, 231, 195)",
+              "bordGauche": "5px rgb(224, 102, 79)",
+              "rayon": "14px",
+              "titrePolice": "Inter, sans-serif",
+              "titreTaille": "9.6px"
+            },
+            "derniereCoupee": 0,
+            "volet": {
+              "present": false,
+              "largeur": 0,
+              "fond": "rgb(251, 246, 230)",
+              "titre": ""
+            },
+            "compteursZone": null
+          }
+        }
+      ],
+      "jetons": {
+        "--fb-ref-navy": "#0d1a2b",
+        "--fb-ref-ochre": "#f0b54a",
+        "--fb-ref-lavande": "",
+        "--fb-ref-terracotta": "#b97a5d",
+        "--fb-ref-creme": "",
+        "--fb-ref-creme-clair": "",
+        "--fb-ref-encre": "",
+        "--fb-ref-attenue": "",
+        "--fb-ref-filet": "",
+        "--fb-skin-radius-card": "calc(18px + 2px)"
+      }
+    },
+    "erreurs": []
+  },
+  "apres-1366-mural-sombre": {
+    "viewport": "1366x768",
+    "mesures": {
+      "skin": "pundus",
+      "cartes": [
+        {
+          "code": "fabtrack_missions",
+          "theme": "sombre",
+          "largeur": 937,
+          "hauteur": 601,
+          "fond": "rgb(240, 181, 74)",
+          "bordure": "2px rgb(27, 23, 18)",
+          "rayon": "18px",
+          "ombre": "rgb(251, 241, 216) 0px 0px 0px 2px inset",
+          "grainOpacite": "0.24",
+          "grainMix": "multiply",
+          "mascotteOpacite": "0.38",
+          "mascotteImage": "url(\"https://fabboard.mawheart.fr/static/img/pundus-mascotte.svg\")",
+          "mascotteTaille": "44% 50%",
+          "mascotteFond": "106% 108%",
+          "entete": {
+            "fond": "rgba(0, 0, 0, 0)",
+            "hauteur": 36,
+            "titre": "Missions",
+            "titreCouleur": "rgb(27, 23, 18)",
+            "titrePolice": "\"Inter Tight\", Inter, sans-serif",
+            "titreTaille": "32px",
+            "rubanAvant": "none",
+            "rubanApres": "none",
+            "rubanFond": "rgba(0, 0, 0, 0)",
+            "rubanTransform": "none",
+            "notch": "20px"
+          },
+          "missions": {
+            "hero": {
+              "texte": "5missions à faire 3 en cours · 0 en retard",
+              "fond": "rgb(251, 241, 216)",
+              "hauteur": 0,
+              "check": true,
+              "badge": true,
+              "badgeVisible": true
+            },
+            "lignes": 8,
+            "hauteurLigne": 53,
+            "premiere": {
+              "h": 53,
+              "top": 127,
+              "bottom": 180,
+              "fond": "rgb(251, 241, 216)",
+              "bordGauche": "5px rgb(224, 102, 79)",
+              "rayon": "14px",
+              "titrePolice": "Inter, sans-serif",
+              "titreTaille": "10.8px"
+            },
+            "derniereCoupee": 0,
+            "volet": {
+              "present": true,
+              "largeur": 318,
+              "fond": "rgb(251, 241, 216)",
+              "titre": "Faire panneau GAZ pour Gymnase"
+            },
+            "compteursZone": null
+          }
+        },
+        {
+          "code": "horloge",
+          "theme": "sombre",
+          "largeur": 391,
+          "hauteur": 110,
+          "fond": "rgb(181, 158, 231)",
+          "bordure": "2px rgb(27, 23, 18)",
+          "rayon": "18px",
+          "ombre": "rgb(241, 235, 255) 0px 0px 0px 2px inset",
+          "grainOpacite": "0.24",
+          "grainMix": "multiply",
+          "mascotteOpacite": "0.38",
+          "mascotteImage": "url(\"https://fabboard.mawheart.fr/static/img/pundus-mascotte.svg\")",
+          "mascotteTaille": "44% 50%",
+          "mascotteFond": "106% 108%",
+          "entete": {
+            "fond": "rgba(0, 0, 0, 0)",
+            "hauteur": 24,
+            "titre": "Heure actuelle",
+            "titreCouleur": "rgb(27, 23, 18)",
+            "titrePolice": "\"Inter Tight\", Inter, sans-serif",
+            "titreTaille": "12px",
+            "rubanAvant": "none",
+            "rubanApres": "none",
+            "rubanFond": "rgba(0, 0, 0, 0)",
+            "rubanTransform": "none",
+            "notch": "20px"
+          },
+          "horloge": {
+            "date": "samedi 2 janvier",
+            "dateVisible": true,
+            "dateTaille": "15px",
+            "dateCouleur": "rgb(27, 23, 18)",
+            "dateTransform": "none",
+            "heure": "17:56:46",
+            "heureTaille": "37.24px",
+            "heureCouleur": "rgb(27, 23, 18)",
+            "titre": "Heure actuelle",
+            "titrePolice": "\"Inter Tight\", Inter, sans-serif",
+            "titreTaille": "12px"
+          }
+        },
+        {
+          "code": "timer",
+          "theme": "sombre",
+          "largeur": 391,
+          "hauteur": 110,
+          "fond": "rgb(240, 181, 74)",
+          "bordure": "2px rgb(27, 23, 18)",
+          "rayon": "18px",
+          "ombre": "rgb(251, 241, 216) 0px 0px 0px 2px inset",
+          "grainOpacite": "0.24",
+          "grainMix": "multiply",
+          "mascotteOpacite": "0.38",
+          "mascotteImage": "url(\"https://fabboard.mawheart.fr/static/img/pundus-mascotte.svg\")",
+          "mascotteTaille": "44% 50%",
+          "mascotteFond": "106% 108%",
+          "entete": {
+            "fond": "rgba(0, 0, 0, 0)",
+            "hauteur": 24,
+            "titre": "Compte à rebours",
+            "titreCouleur": "rgb(27, 23, 18)",
+            "titrePolice": "\"Inter Tight\", Inter, sans-serif",
+            "titreTaille": "15px",
+            "rubanAvant": "none",
+            "rubanApres": "none",
+            "rubanFond": "rgba(0, 0, 0, 0)",
+            "rubanTransform": "none",
+            "notch": "20px"
+          },
+          "timer": {
+            "unites": 3,
+            "display": "flex",
+            "cases": [
+              {
+                "texte": "--jours",
+                "fond": "rgb(251, 241, 216)",
+                "rayon": "14px"
+              },
+              {
+                "texte": "--heures",
+                "fond": "rgb(251, 241, 216)",
+                "rayon": "14px"
+              },
+              {
+                "texte": "--min",
+                "fond": "rgb(251, 241, 216)",
+                "rayon": "14px"
+              }
+            ],
+            "termine": null
+          }
+        },
+        {
+          "code": "fabtrack_missions",
+          "theme": "sombre",
+          "largeur": 391,
+          "hauteur": 356,
+          "fond": "rgb(185, 122, 93)",
+          "bordure": "2px rgb(27, 23, 18)",
+          "rayon": "18px",
+          "ombre": "rgb(246, 231, 195) 0px 0px 0px 2px inset",
+          "grainOpacite": "0.24",
+          "grainMix": "multiply",
+          "mascotteOpacite": "0.38",
+          "mascotteImage": "url(\"https://fabboard.mawheart.fr/static/img/pundus-mascotte.svg\")",
+          "mascotteTaille": "44% 50%",
+          "mascotteFond": "106% 108%",
+          "entete": {
+            "fond": "rgba(0, 0, 0, 0)",
+            "hauteur": 30,
+            "titre": "Missions (services)",
+            "titreCouleur": "rgb(27, 23, 18)",
+            "titrePolice": "\"Inter Tight\", Inter, sans-serif",
+            "titreTaille": "18px",
+            "rubanAvant": "none",
+            "rubanApres": "none",
+            "rubanFond": "rgba(0, 0, 0, 0)",
+            "rubanTransform": "none",
+            "notch": "20px"
+          },
+          "missions": {
+            "hero": {
+              "texte": "1mission à faire 2 en cours · 0 en retard",
+              "fond": "rgb(246, 231, 195)",
+              "hauteur": 34,
+              "check": true,
+              "badge": true,
+              "badgeVisible": true
+            },
+            "lignes": 2,
+            "hauteurLigne": 44,
+            "premiere": {
+              "h": 44,
+              "top": 464,
+              "bottom": 508,
+              "fond": "rgb(246, 231, 195)",
+              "bordGauche": "5px rgb(224, 102, 79)",
+              "rayon": "14px",
+              "titrePolice": "Inter, sans-serif",
+              "titreTaille": "9.6px"
+            },
+            "derniereCoupee": 0,
+            "volet": {
+              "present": false,
+              "largeur": 0,
+              "fond": "rgb(51, 48, 39)",
+              "titre": ""
+            },
+            "compteursZone": null
+          }
+        }
+      ],
+      "jetons": {
+        "--fb-ref-navy": "#0d1a2b",
+        "--fb-ref-ochre": "#f0b54a",
+        "--fb-ref-lavande": "",
+        "--fb-ref-terracotta": "#b97a5d",
+        "--fb-ref-creme": "",
+        "--fb-ref-creme-clair": "",
+        "--fb-ref-encre": "",
+        "--fb-ref-attenue": "",
+        "--fb-ref-filet": "",
+        "--fb-skin-radius-card": "calc(18px + 2px)"
+      }
+    },
+    "erreurs": []
+  },
+  "apres-1366-mural-clair": {
+    "viewport": "1366x768",
+    "mesures": {
+      "skin": "pundus",
+      "cartes": [
+        {
+          "code": "fabtrack_missions",
+          "theme": "clair",
+          "largeur": 937,
+          "hauteur": 601,
+          "fond": "rgb(240, 181, 74)",
+          "bordure": "2px rgb(27, 23, 18)",
+          "rayon": "18px",
+          "ombre": "rgb(251, 241, 216) 0px 0px 0px 2px inset",
+          "grainOpacite": "0.22",
+          "grainMix": "multiply",
+          "mascotteOpacite": "0.36",
+          "mascotteImage": "url(\"https://fabboard.mawheart.fr/static/img/pundus-mascotte.svg\")",
+          "mascotteTaille": "44% 50%",
+          "mascotteFond": "106% 108%",
+          "entete": {
+            "fond": "rgba(0, 0, 0, 0)",
+            "hauteur": 36,
+            "titre": "Missions",
+            "titreCouleur": "rgb(27, 23, 18)",
+            "titrePolice": "\"Inter Tight\", Inter, sans-serif",
+            "titreTaille": "32px",
+            "rubanAvant": "none",
+            "rubanApres": "none",
+            "rubanFond": "rgba(0, 0, 0, 0)",
+            "rubanTransform": "none",
+            "notch": "20px"
+          },
+          "missions": {
+            "hero": {
+              "texte": "5missions à faire 3 en cours · 0 en retard",
+              "fond": "rgb(251, 241, 216)",
+              "hauteur": 0,
+              "check": true,
+              "badge": true,
+              "badgeVisible": true
+            },
+            "lignes": 8,
+            "hauteurLigne": 53,
+            "premiere": {
+              "h": 53,
+              "top": 127,
+              "bottom": 180,
+              "fond": "rgb(251, 241, 216)",
+              "bordGauche": "5px rgb(224, 102, 79)",
+              "rayon": "14px",
+              "titrePolice": "Inter, sans-serif",
+              "titreTaille": "10.8px"
+            },
+            "derniereCoupee": 0,
+            "volet": {
+              "present": true,
+              "largeur": 318,
+              "fond": "rgb(251, 241, 216)",
+              "titre": "Faire panneau GAZ pour Gymnase"
+            },
+            "compteursZone": null
+          }
+        },
+        {
+          "code": "horloge",
+          "theme": "clair",
+          "largeur": 391,
+          "hauteur": 110,
+          "fond": "rgb(181, 158, 231)",
+          "bordure": "2px rgb(27, 23, 18)",
+          "rayon": "18px",
+          "ombre": "rgb(241, 235, 255) 0px 0px 0px 2px inset",
+          "grainOpacite": "0.22",
+          "grainMix": "multiply",
+          "mascotteOpacite": "0.36",
+          "mascotteImage": "url(\"https://fabboard.mawheart.fr/static/img/pundus-mascotte.svg\")",
+          "mascotteTaille": "44% 50%",
+          "mascotteFond": "106% 108%",
+          "entete": {
+            "fond": "rgba(0, 0, 0, 0)",
+            "hauteur": 24,
+            "titre": "Heure actuelle",
+            "titreCouleur": "rgb(27, 23, 18)",
+            "titrePolice": "\"Inter Tight\", Inter, sans-serif",
+            "titreTaille": "12px",
+            "rubanAvant": "none",
+            "rubanApres": "none",
+            "rubanFond": "rgba(0, 0, 0, 0)",
+            "rubanTransform": "none",
+            "notch": "20px"
+          },
+          "horloge": {
+            "date": "samedi 2 janvier",
+            "dateVisible": true,
+            "dateTaille": "15px",
+            "dateCouleur": "rgb(27, 23, 18)",
+            "dateTransform": "none",
+            "heure": "17:56:51",
+            "heureTaille": "37.24px",
+            "heureCouleur": "rgb(27, 23, 18)",
+            "titre": "Heure actuelle",
+            "titrePolice": "\"Inter Tight\", Inter, sans-serif",
+            "titreTaille": "12px"
+          }
+        },
+        {
+          "code": "timer",
+          "theme": "clair",
+          "largeur": 391,
+          "hauteur": 110,
+          "fond": "rgb(240, 181, 74)",
+          "bordure": "2px rgb(27, 23, 18)",
+          "rayon": "18px",
+          "ombre": "rgb(251, 241, 216) 0px 0px 0px 2px inset",
+          "grainOpacite": "0.22",
+          "grainMix": "multiply",
+          "mascotteOpacite": "0.36",
+          "mascotteImage": "url(\"https://fabboard.mawheart.fr/static/img/pundus-mascotte.svg\")",
+          "mascotteTaille": "44% 50%",
+          "mascotteFond": "106% 108%",
+          "entete": {
+            "fond": "rgba(0, 0, 0, 0)",
+            "hauteur": 24,
+            "titre": "Compte à rebours",
+            "titreCouleur": "rgb(27, 23, 18)",
+            "titrePolice": "\"Inter Tight\", Inter, sans-serif",
+            "titreTaille": "15px",
+            "rubanAvant": "none",
+            "rubanApres": "none",
+            "rubanFond": "rgba(0, 0, 0, 0)",
+            "rubanTransform": "none",
+            "notch": "20px"
+          },
+          "timer": {
+            "unites": 3,
+            "display": "flex",
+            "cases": [
+              {
+                "texte": "--jours",
+                "fond": "rgb(251, 241, 216)",
+                "rayon": "14px"
+              },
+              {
+                "texte": "--heures",
+                "fond": "rgb(251, 241, 216)",
+                "rayon": "14px"
+              },
+              {
+                "texte": "--min",
+                "fond": "rgb(251, 241, 216)",
+                "rayon": "14px"
+              }
+            ],
+            "termine": null
+          }
+        },
+        {
+          "code": "fabtrack_missions",
+          "theme": "clair",
+          "largeur": 391,
+          "hauteur": 356,
+          "fond": "rgb(185, 122, 93)",
+          "bordure": "2px rgb(27, 23, 18)",
+          "rayon": "18px",
+          "ombre": "rgb(246, 231, 195) 0px 0px 0px 2px inset",
+          "grainOpacite": "0.22",
+          "grainMix": "multiply",
+          "mascotteOpacite": "0.36",
+          "mascotteImage": "url(\"https://fabboard.mawheart.fr/static/img/pundus-mascotte.svg\")",
+          "mascotteTaille": "44% 50%",
+          "mascotteFond": "106% 108%",
+          "entete": {
+            "fond": "rgba(0, 0, 0, 0)",
+            "hauteur": 30,
+            "titre": "Missions (services)",
+            "titreCouleur": "rgb(27, 23, 18)",
+            "titrePolice": "\"Inter Tight\", Inter, sans-serif",
+            "titreTaille": "18px",
+            "rubanAvant": "none",
+            "rubanApres": "none",
+            "rubanFond": "rgba(0, 0, 0, 0)",
+            "rubanTransform": "none",
+            "notch": "20px"
+          },
+          "missions": {
+            "hero": {
+              "texte": "1mission à faire 2 en cours · 0 en retard",
+              "fond": "rgb(246, 231, 195)",
+              "hauteur": 34,
+              "check": true,
+              "badge": true,
+              "badgeVisible": true
+            },
+            "lignes": 2,
+            "hauteurLigne": 44,
+            "premiere": {
+              "h": 44,
+              "top": 464,
+              "bottom": 508,
+              "fond": "rgb(246, 231, 195)",
+              "bordGauche": "5px rgb(224, 102, 79)",
+              "rayon": "14px",
+              "titrePolice": "Inter, sans-serif",
+              "titreTaille": "9.6px"
+            },
+            "derniereCoupee": 0,
+            "volet": {
+              "present": false,
+              "largeur": 0,
+              "fond": "rgb(251, 246, 230)",
+              "titre": ""
+            },
+            "compteursZone": null
+          }
+        }
+      ],
+      "jetons": {
+        "--fb-ref-navy": "#0d1a2b",
+        "--fb-ref-ochre": "#f0b54a",
+        "--fb-ref-lavande": "",
+        "--fb-ref-terracotta": "#b97a5d",
+        "--fb-ref-creme": "",
+        "--fb-ref-creme-clair": "",
+        "--fb-ref-encre": "",
+        "--fb-ref-attenue": "",
+        "--fb-ref-filet": "",
+        "--fb-skin-radius-card": "calc(18px + 2px)"
+      }
+    },
+    "erreurs": []
+  }
+}

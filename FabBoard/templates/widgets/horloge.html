@@ -1,4 +1,5 @@
 {% from "widgets/_carte.html" import carte with context %}
+{% set fb_skin = fb_skin|default('pundus') %}
 {% set theme = 'sombre' if config and config.get('theme') in ('sombre', 'dark') else 'clair' %}
 {% set format_horaire = config.get('format', '24h') %}
 {% set afficher_secondes = config.get('afficher_secondes', true) %}
@@ -6,6 +7,7 @@
 {% set style_horloge = config.get('style_horloge', 'classic') %}
 {% set fond_image = config.get('fond_image', '') %}
 {% set intitule = (config.get('intitule') or config.get('titre') or 'Horloge') %}
+{% if fb_skin == 'pundus' and intitule|trim in ('', 'Horloge') %}{% set intitule = 'Heure actuelle' %}{% endif %}
 {% set badge %}{{ '24 H' if format_horaire != '12h' else '12 H' }}{% endset %}
 {% set pied %}<span>Heure actuelle</span><span>Loritz'Lab</span>{% endset %}
 
@@ -17,7 +19,7 @@
     {% endif %}
     <div class="horloge-date{% if not afficher_date %} d-none{% endif %}" id="horloge-date-{{ widget_id }}">-- --- ----</div>
     <div class="horloge-heure" id="horloge-heure-{{ widget_id }}">--:--:--</div>
-    <div class="horloge-info">Heure actuelle</div>
+    {% if fb_skin != 'pundus' %}<div class="horloge-info">Heure actuelle</div>{% endif %}
 {% endcall %}
 
 <script>

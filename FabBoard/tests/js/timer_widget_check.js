@@ -93,6 +93,7 @@ function executer(options) {
     const classesEl = classeListe([]);
     const el = {
         isConnected: true,
+        dataset: { fbSkin: opts.skin || 'classique' },
         parentElement: null,
         classList: classesEl,
         querySelector: function (selecteur) {

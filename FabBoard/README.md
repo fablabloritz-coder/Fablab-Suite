@@ -710,6 +710,18 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.51.3 — 2027-01-02
+
+#### Pundus 3.51.3 : skin reconstruit et piloté par variables
+
+- Skin Pundus reconstruit dans pundus.css en composants et jetons de structure (carte, en-tête, horloge, timer, héros, lignes, proportions du volet détail, cases du compte à rebours) : plus de bloc de surcharges ni de contournements content:none, padding:0, [hidden] forcé ou pseudo-élément de libellé. Un seul jeu de variables par thème clair/sombre, aucune couleur ni taille en dur dans les composants.
+- Gabarits conditionnels fb_skin rendus par le serveur : en Pundus, la carte n'émet ni badge ni pied, l'horloge porte le titre réel « Heure actuelle » et omet son ancien sous-titre, le timer n'émet que trois cases sans séparateurs ni secondes ni date cible, Missions omet le bandeau de compteurs et rend le héros Pundus ; le skin Classique garde sa structure intacte.
+- Palette de la référence posée en jetons --fb-ref-* (bleu nuit #0d1a2b, ochre #f0b54a, lavande #b59ee7, terracotta #b97a5d, crème #f6e7c3 et #fbf1d8, encre #1b1712, accent #e0664f) ; double filet sombre + filet intérieur clair, coins très arrondis, mascotte et grain pilotés par opacités. Ces teintes restent des estimations visuelles : le PNG fabboard PUNDUS.png absent du workspace n'a pas permis le prélèvement au pixel.
+- Horloge : date rétablie sous le titre, heure noire en gros chiffres ; timer : trois cases crème y compris expiré (« -- ») ; carte « Missions (services) » compactée pour tenir entière à 1366×768 sans coupure ni défilement.
+- Vérification sur le vrai fabboard.mawheart.fr (avant = stable 3.51.1, après = actifs et gabarits locaux) en clair et sombre à 1920×1080 et 1366×768 : 8 missions entières dans le grand panneau, services entiers à 1366 (dernière ligne coupée = 0), captures et mesures dans docs/captures/2027-01-02-fabboard-pundus-calque ; tests du skin et des widgets à jour.
+
+---
+
 ### v3.51.2 — 2027-01-02
 
 #### Pundus 3.51.2 : rubans courts sans texte coupé, missions entières et textes secondaires lisibles

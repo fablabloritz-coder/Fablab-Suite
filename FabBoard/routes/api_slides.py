@@ -11,7 +11,7 @@ from admin_guard import admin_required
 from models import (
     get_db, get_all_slides, get_slide_by_id, get_all_layouts,
     get_all_widgets_disponibles, normaliser_layout_config,
-    pretgo_widget_hidden,
+    pretgo_widget_hidden, get_theme,
 )
 from datetime import datetime
 import json
@@ -708,12 +708,15 @@ def render_widget(code):
             if pretgo_widget_hidden(canonical_code):
                 return jsonify({'error': 'Cette fonctionnalité est désactivée.'}), 404
 
+            theme = get_theme() or {}
+            fb_skin = 'classique' if theme.get('style') == 'classique' else 'pundus'
             html = render_template(
                 f'widgets/{canonical_code}.html',
                 config=config,
                 source_id=source_id,
                 widget_id=widget_id,
-                widget=dict(widget)
+                widget=dict(widget),
+                fb_skin=fb_skin
             )
 
             return jsonify({'success': True, 'html': html})

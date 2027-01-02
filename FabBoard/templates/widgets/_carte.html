@@ -3,15 +3,16 @@
    filet fin, corps, pied optionnel 12 px sur une seule ligne.
    `badge` et `pied` acceptent du HTML déjà échappé par l'appelant. #}
 {% macro carte(code, titre, icone, theme='clair', badge='', pied='', classe='', id='', attrs='') -%}
+{% set skin = fb_skin|default('pundus') %}
 <div class="widget widget-{{ code|replace('_', '-') }} {{ classe }} fb-carte fs-widget-theme-{{ theme }}"
      id="{{ id or ('widget-' ~ (code|replace('_', '-')) ~ '-' ~ widget_id) }}"
-     data-widget-code="{{ code }}" data-widget-theme="{{ theme }}" {{ attrs|safe }}>
+     data-widget-code="{{ code }}" data-widget-theme="{{ theme }}" data-fb-skin="{{ skin }}" {{ attrs|safe }}>
     <header class="fb-entete">
         <span class="fb-picto" aria-hidden="true"><i class="bi {{ icone }}"></i></span>
         <h3 class="fb-titre">{{ titre }}</h3>
-        {% if badge %}<span class="fb-badge">{{ badge|safe }}</span>{% endif %}
+        {% if badge and skin != 'pundus' %}<span class="fb-badge">{{ badge|safe }}</span>{% endif %}
     </header>
     <div class="fb-corps">{{ caller() }}</div>
-    {% if pied %}<footer class="fb-pied">{{ pied|safe }}</footer>{% endif %}
+    {% if pied and skin != 'pundus' %}<footer class="fb-pied">{{ pied|safe }}</footer>{% endif %}
 </div>
 {%- endmacro %}

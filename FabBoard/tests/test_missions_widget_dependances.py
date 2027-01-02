@@ -814,11 +814,18 @@ class MissionsWidgetConfigurationTest(unittest.TestCase):
         refonte = (APP / 'static' / 'css' / 'refonte.css').read_text(encoding='utf-8')
         self.assertIn('@container fb-carte (max-width: 380px)', refonte)
         self.assertIn('.missions-resume .fs-pill', refonte)
-        # Le héros ne répète plus les compteurs : une seule zone de compteurs.
+        # Calque Pundus : le héros porte la coche, le chiffre, le libellé et le
+        # badge en cours / en retard comme la capture de référence. Le héros
+        # Classique, lui, ne répète toujours pas les compteurs.
         hero = self.template.split('function heroHtml(retenues)', 1)[1].split('\n    }', 1)[0]
         self.assertNotIn('hero-tag', hero)
-        self.assertNotIn('c.enRetard', hero)
         self.assertNotIn('morceaux', hero)
+        self.assertIn('hero-check', hero)
+        self.assertIn('c.enRetard', hero)
+        classique = hero.split("return '<div class=\"hero hero--missions\">'", 2)[2]
+        self.assertNotIn('c.enRetard', classique)
+        self.assertNotIn('hero-badge', classique)
+        self.assertIn("+ label + '</div></div></div>'", classique)
 
     def test_pastilles_pales_avec_point_et_couleurs_detat_fixes(self):
         style = self.template.split('<style>')[1].split('</style>')[0]
