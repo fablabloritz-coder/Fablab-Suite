@@ -241,10 +241,18 @@ class WidgetsConfigThemeTest(unittest.TestCase):
                        "value: 'violet'", "value: 'orange'", "value: 'brun'",
                        "value: 'ardoise'", "value: 'neutre'"):
             self.assertIn(valeur, slides, valeur)
-        refonte = (APP / 'static' / 'css' / 'refonte.css').read_text(encoding='utf-8')
-        for couleur in ('#43b6e6', '#f7c64a', '#2cb98a', '#35c2b0', '#ee5b57',
-                        '#ef86b0', '#a98bf2', '#f29a52', '#bf8a63', '#8ea2b8'):
-            self.assertIn(couleur, refonte, couleur)
+        palettes = (APP / 'static' / 'css' / 'refonte-palettes.css').read_text(encoding='utf-8')
+        for fond, couleur in (('production', '#43b6e6'), ('planning', '#f7c64a'),
+                              ('parc', '#2cb98a'), ('accueil', '#35c2b0'),
+                              ('rouge', '#ee5b57'), ('rose', '#ef86b0'),
+                              ('violet', '#a98bf2'), ('orange', '#f29a52'),
+                              ('brun', '#bf8a63'), ('ardoise', '#8ea2b8')):
+            marqueur = (
+                f'body.dashboard-tv .dashboard-widget[data-fond="{fond}"].fs-widget-theme-clair,'
+            )
+            debut = palettes.index(marqueur)
+            bloc = palettes[debut:palettes.index('}', debut)]
+            self.assertIn(f'--fb-panneau: {couleur};', bloc, fond)
         for texte in ('Activités FabTrack', 'Consommations FabTrack', 'État machines', 'Timer',
                       'Stats FabTrack'):
             self.assertIn(texte, slides, texte)
