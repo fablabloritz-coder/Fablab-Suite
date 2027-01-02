@@ -414,6 +414,7 @@ def empreinte_base(chemin, app, dossier_travail, obtenir_copie_conteneur):
                     f"copie par conteneur terminee sans la base {chemin.name} "
                     f"({chemin})."
                 ) from None
+        octets = copie.stat().st_size
         conn = sqlite3.connect(str(copie))
         try:
             if app == "fabinventory":
@@ -467,6 +468,7 @@ def empreinte_base(chemin, app, dossier_travail, obtenir_copie_conteneur):
         return {
             "fichier": chemin.name,
             "chemin": str(chemin),
+            "octets": octets,
             "schema": schema,
             "integrite": "ok"
             if integrite and integrite[0].lower() == "ok"
@@ -740,10 +742,11 @@ def main(argv=None):
         except OSError as exc:
             print(f"ERREUR: lecture des donnees impossible ({exc}).", file=sys.stderr)
             return 2
-        Path(args.sortie).write_text(
-            json.dumps(donnees, ensure_ascii=False, indent=1, sort_keys=True) + "\n",
-            encoding="utf-8",
-        )
+        texte = json.dumps(donnees, ensure_ascii=False, indent=1, sort_keys=True) + "\n"
+        if args.sortie == "-":
+            print(texte, end="")
+            return 0
+        Path(args.sortie).write_text(texte, encoding="utf-8")
         nb_bases = len(donnees["bases"])
         print(f"Empreintes enregistrees dans {args.sortie} ({nb_bases} base(s)).")
         return 0

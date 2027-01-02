@@ -16,8 +16,16 @@ le centre de contrôle et lancé avec `python3`.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
+
+try:
+    import grp
+    import pwd
+except ImportError:  # pragma: no cover - hors Linux
+    grp = None
+    pwd = None
 import posixpath
 import re
 import shutil
@@ -50,6 +58,36 @@ PORTS = dict(modes.PORTS_PAR_APP)
 TABLE_IGNOREES = ("sqlite_", "schema_migrations", "schema_version")
 ETAT_BASCULE_NOM = "bascule-etat.json"
 VERROU_BASCULE_NOM = "bascule.lock"
+# Regle de droits attendue sur les dossiers de donnees du serveur.
+PROPRIETAIRE_DONNEES_ATTENDU = ("dhcpcd", "lxd")
+MODE_DOSSIER_DONNEES_ATTENDU = 0o755
+MODE_FICHIER_DONNEES_ATTENDU = 0o600
+MARGE_DISQUE_BASCULE = 100 * 1024 * 1024
+SECRETS_REQUIS = (
+    "FLASK_SECRET_KEY",
+    "FABSUITE_SESSION_SECRET",
+    "ADMIN_PASSWORD",
+    "KEYCLOAK_ADMIN_PASSWORD",
+    "KEYCLOAK_DB_PASSWORD",
+)
+VALEURS_SECRET_PAR_DEFAUT = frozenset(
+    {
+        "1234",
+        "admin",
+        "changeme",
+        "change-me",
+        "change_me",
+        "exemple",
+        "example",
+        "fablab",
+        "fabsuite",
+        "keycloak",
+        "motdepasse",
+        "password",
+        "secret",
+        "test",
+    }
+)
 
 
 def _racine_etat_bascule(config):
@@ -799,6 +837,481 @@ def differences_structure(structure_reference, structure_source):
     return changes
 
 
+def formater_octets(octets):
+    """Taille lisible : « 1,2 Go », « 25 Mo », « 512 ko »."""
+    valeur = float(octets or 0)
+    for unite, diviseur in (("Go", 1024 ** 3), ("Mo", 1024 ** 2), ("ko", 1024)):
+        if valeur >= diviseur:
+            return f"{valeur / diviseur:.1f} {unite}".replace(".", ",")
+    return f"{int(valeur)} octets"
+
+
+def espace_disque_bascule(config, dossiers_source):
+    """Besoin chiffré pour copier les données et garder la marge de sécurité."""
+    besoin = 0
+    for cle, _app, _defaut, _base in DONNEES:
+        besoin += _taille_octets(dossiers_source[cle])
+    resultat = {
+        "besoin_octets": besoin,
+        "marge_octets": MARGE_DISQUE_BASCULE,
+        "libre_octets": None,
+        "suffisant": True,
+        "connu": False,
+        "message": "",
+    }
+    try:
+        libre = shutil.disk_usage(config["dossier_cible"]).free
+    except OSError as exc:
+        resultat["message"] = (
+            f"Espace disque : besoin de {formater_octets(besoin)} à copier ; "
+            f"espace libre non lu ({exc})."
+        )
+        return resultat
+    minimum = besoin + MARGE_DISQUE_BASCULE
+    resultat.update(
+        libre_octets=libre,
+        connu=True,
+        suffisant=libre >= minimum,
+        message=(
+            f"Espace disque : {formater_octets(besoin)} à copier, "
+            f"{formater_octets(MARGE_DISQUE_BASCULE)} de marge, "
+            f"{formater_octets(libre)} libres sur le serveur."
+        ),
+    )
+    return resultat
+
+
+def controler_secrets_env(env, nom_fichier=""):
+    """Signale les secrets vides ou restés à une valeur par défaut.
+
+    Le message nomme la clé et le fichier, jamais la valeur.
+    """
+    messages = []
+    source = env or {}
+    fichier = f" dans {nom_fichier}" if nom_fichier else ""
+    oidc_actif = str(source.get(modes.ENV_OIDC_ENABLED) or "").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+        "on",
+    )
+    for cle, valeur_brute in sorted(source.items()):
+        valeur = str(valeur_brute or "").strip()
+        est_secret = (
+            cle in SECRETS_REQUIS
+            or cle.endswith("_SECRET_KEY")
+            or cle.endswith("_SECRET")
+            or cle.endswith("_PASSWORD")
+            or cle.endswith("_TOKEN")
+        )
+        if not est_secret:
+            continue
+        if not valeur:
+            if cle in SECRETS_REQUIS:
+                messages.append(f"Secrets : {cle} est vide{fichier}.")
+            elif oidc_actif and "OIDC" in cle and "CLIENT_SECRET" in cle:
+                messages.append(
+                    f"Secrets : {cle} est vide alors que la connexion unique est active{fichier}."
+                )
+            continue
+        if valeur.lower() in VALEURS_SECRET_PAR_DEFAUT:
+            messages.append(
+                f"Secrets : {cle} utilise encore une valeur par défaut{fichier}."
+            )
+    return messages
+
+
+def _proprietaire_lisible(uid, gid):
+    nom_u = str(uid)
+    nom_g = str(gid)
+    if pwd is not None:
+        try:
+            nom_u = pwd.getpwuid(uid).pw_name
+        except KeyError:
+            pass
+    if grp is not None:
+        try:
+            nom_g = grp.getgrgid(gid).gr_name
+        except KeyError:
+            pass
+    return f"{nom_u}:{nom_g}"
+
+
+def controler_droits_donnees(
+    dossier,
+    proprietaire_attendu=PROPRIETAIRE_DONNEES_ATTENDU,
+    mode_dossier=MODE_DOSSIER_DONNEES_ATTENDU,
+    mode_fichier=MODE_FICHIER_DONNEES_ATTENDU,
+    limite=2000,
+):
+    """Contrôle propriétaire et droits d'un dossier de données (lecture seule)."""
+    resultat = {
+        "existe": os.path.isdir(dossier),
+        "elements": 0,
+        "anomalies": 0,
+        "details": [],
+        "ok": True,
+    }
+    if not resultat["existe"]:
+        return resultat
+    attendu = tuple(proprietaire_attendu or ())
+    try:
+        info = os.stat(dossier)
+    except OSError as exc:
+        resultat.update(ok=False, anomalies=1, details=[f"lecture impossible ({exc})"])
+        return resultat
+    proprietaire = _proprietaire_lisible(info.st_uid, info.st_gid)
+    if attendu and proprietaire != ":".join(attendu):
+        resultat["anomalies"] += 1
+        resultat["details"].append(
+            f"propriétaire {proprietaire} au lieu de {':'.join(attendu)}"
+        )
+    if info.st_mode & 0o777 != mode_dossier:
+        resultat["anomalies"] += 1
+        resultat["details"].append(
+            f"dossier en {oct(info.st_mode & 0o777)[2:]} au lieu de {oct(mode_dossier)[2:]}"
+        )
+    vus = 0
+    for racine, dossiers, fichiers in os.walk(dossier):
+        if vus >= limite:
+            break
+        for nom in list(dossiers) + list(fichiers):
+            if vus >= limite:
+                break
+            chemin = os.path.join(racine, nom)
+            try:
+                info = os.lstat(chemin)
+            except OSError:
+                continue
+            vus += 1
+            resultat["elements"] += 1
+            est_dossier = os.path.isdir(chemin) and not os.path.islink(chemin)
+            attendu_mode = mode_dossier if est_dossier else mode_fichier
+            if info.st_mode & 0o777 != attendu_mode:
+                resultat["anomalies"] += 1
+                if len(resultat["details"]) < 5:
+                    resultat["details"].append(
+                        f"{os.path.relpath(chemin, dossier)} en "
+                        f"{oct(info.st_mode & 0o777)[2:]} au lieu de "
+                        f"{oct(attendu_mode)[2:]}"
+                    )
+            prop = _proprietaire_lisible(info.st_uid, info.st_gid)
+            if attendu and prop != ":".join(attendu):
+                resultat["anomalies"] += 1
+                if len(resultat["details"]) < 5:
+                    resultat["details"].append(
+                        f"{os.path.relpath(chemin, dossier)} à {prop} "
+                        f"au lieu de {':'.join(attendu)}"
+                    )
+    resultat["ok"] = resultat["anomalies"] == 0
+    return resultat
+
+
+def ports_publies(texte_ports):
+    """Ports hôte publiés, lus dans la sortie `docker ps`."""
+    ports = []
+    for cote in re.findall(r"(?:^|[,\s])(?:[^,\s]*:)?(\d+)->\d+/(?:tcp|udp)", str(texte_ports or "")):
+        valeur = int(cote)
+        if valeur not in ports:
+            ports.append(valeur)
+    return ports
+
+
+def _conteneurs_bascule(config):
+    """Conteneurs Docker visibles (`docker ps -a`), ou None si Docker muet."""
+    hote = _hote_docker(config)
+    sortie = _executer_docker(
+        ["ps", "-a", "--format", "{{.Names}}\t{{.State}}\t{{.Ports}}"],
+        hote,
+        timeout=10,
+    )
+    if sortie is None:
+        return None
+    conteneurs = []
+    for ligne in sortie.splitlines():
+        morceaux = ligne.split("\t")
+        if not morceaux or not morceaux[0].strip():
+            continue
+        conteneurs.append(
+            {
+                "name": morceaux[0].strip(),
+                "state": (morceaux[1].strip().lower() if len(morceaux) > 1 else ""),
+                "ports": morceaux[2] if len(morceaux) > 2 else "",
+            }
+        )
+    return conteneurs
+
+
+def analyser_conteneurs_bascule(config, conteneurs):
+    """Présence, état et ports des cinq conteneurs de chaque canal."""
+    resultat = {"ok": True, "errors": [], "warnings": [], "canaux": {}}
+    if conteneurs is None:
+        resultat["warnings"].append(
+            "Conteneurs et ports non vérifiés : Docker n'a pas répondu."
+        )
+        return resultat
+    par_nom = {str(c.get("name") or ""): c for c in conteneurs}
+    ports_par_canal = {
+        "source": modes.ports_apps(
+            config.get("env_source") or {}, version=config.get("source") or "stable"
+        ),
+        "cible": modes.ports_apps(
+            config.get("env_cible") or {}, version=config.get("cible") or "stable"
+        ),
+    }
+    libelles = {"source": config.get("source", "source"), "cible": config.get("cible", "cible")}
+    # Conflit direct entre les ports attendus des deux canaux.
+    communes = set(ports_par_canal["source"].items()) & set(
+        ports_par_canal["cible"].items()
+    )
+    for app, port in sorted(communes):
+        resultat["errors"].append(
+            f"Conflit de ports : {NOMS.get(app, app)} utilise le port {port} "
+            "dans les deux canaux."
+        )
+    for cote in ("source", "cible"):
+        canal = libelles[cote]
+        suffixe = modes.CONTAINER_BETA_SUFFIX if canal == "beta" else ""
+        detail = {}
+        for app in APPS:
+            attendu = app + suffixe
+            port = ports_par_canal[cote].get(app)
+            conteneur = par_nom.get(attendu)
+            etat = "absent"
+            if conteneur:
+                etat = str(conteneur.get("state") or "inconnu")
+                if etat != "running":
+                    resultat["warnings"].append(
+                        f"Conteneur {attendu} ({canal}) présent mais arrêté (état {etat})."
+                    )
+            else:
+                resultat["warnings"].append(
+                    f"Conteneur {attendu} ({canal}) absent."
+                )
+            occupants = [
+                nom
+                for nom, c in par_nom.items()
+                if str(c.get("state") or "").lower() == "running"
+                and port in ports_publies(c.get("ports"))
+            ]
+            if port is not None:
+                intrus = [nom for nom in occupants if nom != attendu]
+                if intrus:
+                    resultat["errors"].append(
+                        f"Le port {port} de {NOMS.get(app, app)} ({canal}) est tenu "
+                        f"par le conteneur {', '.join(intrus)} au lieu de {attendu}."
+                    )
+                if conteneur and etat == "running" and attendu not in occupants:
+                    resultat["warnings"].append(
+                        f"Le conteneur {attendu} ({canal}) tourne mais ne publie pas "
+                        f"le port {port}."
+                    )
+            detail[app] = {
+                "conteneur": attendu,
+                "etat": etat,
+                "port": port,
+                "occupants": occupants,
+            }
+        resultat["canaux"][canal] = detail
+    resultat["ok"] = not resultat["errors"]
+    return resultat
+
+
+def _version_servie(port, app, timeout=2.0):
+    """Version lue dans le manifeste d'une application en marche."""
+    url = f"http://{modes.LOOPBACK}:{port}{modes.CHEMIN_MANIFESTE_SUITE}"
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as reponse:
+            if getattr(reponse, "status", 200) != 200:
+                return None, f"HTTP {getattr(reponse, 'status', '?')}"
+            manifeste = json.loads(reponse.read().decode("utf-8", errors="replace"))
+    except Exception as exc:
+        return None, str(exc)[:120]
+    if not isinstance(manifeste, dict):
+        return None, "manifeste illisible"
+    return str(manifeste.get("version") or "").strip(), ""
+
+
+def analyser_versions_images(
+    config,
+    conteneurs,
+    lire_version=None,
+    versions_source=None,
+    versions_cible=None,
+):
+    """Compare la version servie par les images en marche au code du dépôt."""
+    resultat = {"ok": True, "errors": [], "warnings": [], "versions": {}}
+    if conteneurs is None:
+        return resultat
+    lire_version = lire_version or _version_servie
+    par_nom = {str(c.get("name") or ""): c for c in conteneurs}
+    for cote, canal, versions in (
+        ("source", config.get("source"), versions_source),
+        ("cible", config.get("cible"), versions_cible),
+    ):
+        if canal not in ("stable", "beta"):
+            continue
+        suffixe = modes.CONTAINER_BETA_SUFFIX if canal == "beta" else ""
+        dossier = (
+            config.get("dossier_source")
+            if cote == "source"
+            else config.get("dossier_cible")
+        )
+        ports = modes.ports_apps(
+            (config.get("env_source") if cote == "source" else config.get("env_cible"))
+            or {},
+            version=canal,
+        )
+        retenu = (versions or {})
+        for app in APPS:
+            conteneur = par_nom.get(app + suffixe)
+            if not conteneur or str(conteneur.get("state") or "").lower() != "running":
+                continue
+            attendue = retenu.get(app)
+            if attendue is None:
+                attendue = _version_apps(dossier or "", app)
+            if not attendue:
+                resultat["warnings"].append(
+                    f"{NOMS.get(app, app)} ({canal}) : version du dépôt illisible, "
+                    "image non vérifiée."
+                )
+                continue
+            port = ports.get(app)
+            if not port:
+                continue
+            servie, erreur = lire_version(port, app)
+            if servie is None:
+                resultat["warnings"].append(
+                    f"{NOMS.get(app, app)} ({canal}) : version servie non lue sur "
+                    f"le port {port} ({erreur or 'aucune réponse'})."
+                )
+                continue
+            resultat["versions"][f"{canal}/{app}"] = {
+                "attendue": attendue,
+                "servie": servie,
+            }
+            if servie != attendue:
+                resultat["errors"].append(
+                    f"Image Docker incohérente : {NOMS.get(app, app)} ({canal}) "
+                    f"sert la version {servie or 'inconnue'}, le dépôt est en "
+                    f"version {attendue}."
+                )
+    resultat["ok"] = not resultat["errors"]
+    return resultat
+
+
+def _charger_module_empreintes(config):
+    candidats = []
+    scripts_dir = config.get("scripts_dir")
+    if scripts_dir:
+        candidats.append(os.path.join(scripts_dir, "empreintes_bases.py"))
+    for cle in ("dossier_source", "dossier_cible"):
+        dossier = config.get(cle)
+        if dossier:
+            candidats.append(os.path.join(dossier, "scripts", "empreintes_bases.py"))
+    for chemin in candidats:
+        if not os.path.isfile(chemin):
+            continue
+        try:
+            spec = importlib.util.spec_from_file_location(
+                "fabsuite_empreintes_bases", chemin
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            return module
+        except Exception:
+            continue
+    return None
+
+
+def _sources_empreintes(donnees):
+    sources = []
+    for cle, app_dossier, _defaut, base in DONNEES:
+        if not base:
+            continue
+        sources.append(f"{app_dossier}|data|{donnees[cle]}")
+    return sources
+
+
+def _relever_empreintes(config, module, dossier, env):
+    donnees = dossiers_donnees(dossier, env)
+    return module.relever(dossier, None, _sources_empreintes(donnees))
+
+
+def comparer_empreintes_bascule(avant, apres, tables_sans_digest=()):
+    """Compare les empreintes source avant et cible après (ajouts tolérés)."""
+    erreurs = []
+    avertissements = []
+    bases_avant = (avant or {}).get("bases") or {}
+    bases_apres = (apres or {}).get("bases") or {}
+    for cle, reference in sorted(bases_avant.items()):
+        cible = bases_apres.get(cle)
+        if cible is None:
+            erreurs.append(f"Empreintes : la base {cle} est absente après la bascule.")
+            continue
+        if cible.get("integrite") != "ok":
+            erreurs.append(
+                f"Empreintes : {cle} : intégrité SQLite en échec "
+                f"({cible.get('integrite')})."
+            )
+        octets_avant = int(reference.get("octets") or 0)
+        octets_apres = int(cible.get("octets") or 0)
+        if octets_avant > 0 and octets_apres == 0:
+            erreurs.append(f"Empreintes : la base {cle} est vide après la bascule.")
+        elif octets_avant > 4096 and octets_apres * 10 < octets_avant:
+            erreurs.append(
+                f"Empreintes : la base {cle} a rétréci de façon inattendue "
+                f"({formater_octets(octets_apres)} contre "
+                f"{formater_octets(octets_avant)} avant la bascule)."
+            )
+        elif octets_avant > 0 and octets_apres:
+            rapport = octets_apres / octets_avant
+            if rapport > 2 or rapport < 0.5:
+                avertissements.append(
+                    f"Empreintes : la taille de {cle} a changé "
+                    f"({formater_octets(octets_avant)} → "
+                    f"{formater_octets(octets_apres)})."
+                )
+        tables_avant = reference.get("tables") or {}
+        tables_apres = cible.get("tables") or {}
+        for table, ref_table in sorted(tables_avant.items()):
+            table_apres = tables_apres.get(table)
+            if table_apres is None:
+                erreurs.append(
+                    f"Empreintes : {cle} : la table {table} a disparu après la bascule."
+                )
+                continue
+            lignes_avant = int(ref_table.get("lignes") or 0)
+            lignes_apres = int(table_apres.get("lignes") or 0)
+            if lignes_apres < lignes_avant:
+                erreurs.append(
+                    f"Empreintes : {cle} : la table {table} a {lignes_apres} "
+                    f"lignes au lieu de {lignes_avant}."
+                )
+                continue
+            if lignes_apres > lignes_avant:
+                avertissements.append(
+                    f"Empreintes : {cle} : la table {table} a {lignes_apres} "
+                    f"lignes contre {lignes_avant} avant (ajout accepté)."
+                )
+                continue
+            if (cle, table) in set(tables_sans_digest or ()):
+                continue
+            for colonne, digest in sorted((ref_table.get("colonnes") or {}).items()):
+                digest_apres = (table_apres.get("colonnes") or {}).get(colonne)
+                if digest_apres is None:
+                    erreurs.append(
+                        f"Empreintes : {cle} : la colonne {table}.{colonne} "
+                        "a disparu après la bascule."
+                    )
+                elif digest_apres != digest:
+                    erreurs.append(
+                        f"Empreintes : {cle} : contenu modifié pour "
+                        f"{table}.{colonne} après la bascule."
+                    )
+    return erreurs, avertissements
+
+
 def preflight(config):
     """Contrôles en lecture seule avant toute action. Ne modifie rien."""
     config = dict(config)
@@ -829,6 +1342,62 @@ def preflight(config):
         erreurs.append(f"Fichier d'environnement cible introuvable : {chemin_cible}")
     if erreurs:
         return {"ok": False, "errors": erreurs, "apps": {}}
+
+    secrets_messages = []
+    for libelle, env, chemin in (
+        ("source", env_source, chemin_source),
+        ("cible", env_cible, chemin_cible),
+    ):
+        nom_fichier = os.path.basename(chemin) if chemin else libelle
+        for message in controler_secrets_env(env, nom_fichier):
+            secrets_messages.append(message)
+            avertissements.append(message)
+
+    conteneurs = config.get("conteneurs_bascule")
+    if callable(conteneurs):
+        conteneurs = conteneurs(config)
+    elif conteneurs is None:
+        conteneurs = _conteneurs_bascule(config)
+    controles_conteneurs = analyser_conteneurs_bascule(config, conteneurs)
+    erreurs.extend(controles_conteneurs["errors"])
+    avertissements.extend(controles_conteneurs["warnings"])
+    controles_versions_images = analyser_versions_images(
+        config,
+        conteneurs,
+        config.get("lire_version_image"),
+        config.get("versions_source"),
+        config.get("versions_cible"),
+    )
+    erreurs.extend(controles_versions_images["errors"])
+    avertissements.extend(controles_versions_images["warnings"])
+
+    droits_messages = []
+    for libelle, dossier_canal, env_canal in (
+        ("source", dossier_source, env_source),
+        ("cible", dossier_cible, env_cible),
+    ):
+        chemins = dossiers_donnees(dossier_canal, env_canal)
+        for cle, app_dossier, _defaut, _base in DONNEES:
+            chemin = chemins[cle]
+            if not os.path.isdir(chemin):
+                continue
+            controle_droits = controler_droits_donnees(chemin)
+            if controle_droits["anomalies"]:
+                premier = (
+                    controle_droits["details"][0]
+                    if controle_droits["details"]
+                    else "droits inattendus"
+                )
+                message_droits = (
+                    f"Droits : {app_dossier} ({libelle}, {os.path.basename(chemin)}) : "
+                    f"{controle_droits['anomalies']} anomalie(s) sur "
+                    f"{controle_droits['elements']} éléments ; attendu "
+                    f"{':'.join(PROPRIETAIRE_DONNEES_ATTENDU)} "
+                    f"{oct(MODE_DOSSIER_DONNEES_ATTENDU)[2:]} / "
+                    f"{oct(MODE_FICHIER_DONNEES_ATTENDU)[2:]} ({premier})."
+                )
+                droits_messages.append(message_droits)
+                avertissements.append(message_droits)
 
     source_donnees = dossiers_donnees(dossier_source, env_source)
     for cle, app_dossier, _defaut, _base in DONNEES:
@@ -1079,17 +1648,17 @@ def preflight(config):
         # structure réelle est comparée avant la copie quand elle est lisible,
         # puis contrôlée de nouveau après le démarrage de la cible.
     # Espace disque : il faut de quoi copier les données et garder les sauvegardes.
-    if not erreurs:
-        besoin = sum(_taille_octets(dossiers_donnees(dossier_source, env_source)[cle])
-                     for cle, _app, _d, _b in DONNEES)
-        try:
-            libre = shutil.disk_usage(dossier_cible).free
-            if libre < besoin + 100 * 1024 * 1024:
-                erreurs.append(
-                    "Espace disque insuffisant sur le serveur pour sauvegarder et copier les données."
-                )
-        except OSError:
-            pass
+    espace = espace_disque_bascule(
+        config, dossiers_donnees(dossier_source, env_source)
+    )
+    if not espace["connu"]:
+        avertissements.append(espace["message"])
+    elif not espace["suffisant"]:
+        erreurs.append(
+            espace["message"]
+            + " Espace disque insuffisant sur le serveur pour sauvegarder et "
+            "copier les données."
+        )
     changements_resume = {
         "compatible": not erreurs,
         "versions": {
@@ -1130,6 +1699,11 @@ def preflight(config):
                 for message in (info.get("donnees_changements") or [])
             ],
         },
+        "conteneurs": controles_conteneurs,
+        "versions_images": controles_versions_images,
+        "secrets": secrets_messages,
+        "droits": droits_messages,
+        "espace_disque": espace,
         "sauvegarde": {
             "prevue": True,
             "faite": False,
@@ -2195,10 +2769,26 @@ def _executer_bascule(config, runner=None, verifieur=None):
             log(f"retour source impossible: {exc}")
 
     marquer("preparation_copie", 50, "Version de départ arrêtée. Préparation de la copie…")
-    # 3. Compteurs de la source avant copie.
+    # 3. Compteurs et empreintes de la source avant copie.
     donnees_source = dossiers_donnees(config["dossier_source"], config["env_source"])
     compteurs_avant = {}
     fichiers_avant = {}
+    notes_empreintes = []
+    module_empreintes = _charger_module_empreintes(config)
+    empreintes_avant = None
+    if module_empreintes is None:
+        notes_empreintes.append(
+            "Empreintes des bases non vérifiées : module empreintes_bases.py introuvable."
+        )
+    else:
+        try:
+            empreintes_avant = _relever_empreintes(
+                config, module_empreintes, config["dossier_source"], config["env_source"]
+            )
+        except Exception as exc:
+            notes_empreintes.append(
+                f"Empreintes des bases source non relevées ({exc})."
+            )
     try:
         for cle, app_dossier, _defaut, _base in DONNEES:
             app = app_dossier.lower()
@@ -2366,9 +2956,37 @@ def _executer_bascule(config, runner=None, verifieur=None):
                         f"{NOMS[app]} : vérification de la base "
                         f"{os.path.basename(base)} impossible ({exc})"
                     )
+        if empreintes_avant is not None and module_empreintes is not None:
+            try:
+                empreintes_apres = _relever_empreintes(
+                    config,
+                    module_empreintes,
+                    config["dossier_cible"],
+                    config["env_cible"],
+                )
+                erreurs_empreintes, avert_empreintes = comparer_empreintes_bascule(
+                    empreintes_avant,
+                    empreintes_apres,
+                    tables_sans_digest={("FabHome/fabhome.db", "suite_apps")},
+                )
+                erreurs.extend(erreurs_empreintes)
+                for note in avert_empreintes:
+                    avertissements.append(note)
+                    log("avertissement: " + note)
+            except Exception as exc:
+                note = (
+                    f"Empreintes des bases cible non relevées après démarrage ({exc})."
+                )
+                notes_empreintes.append(note)
+                avertissements.append(note)
+                log("avertissement: " + note)
     except Exception as exc:
         log(f"verification apres demarrage impossible: {exc}")
         erreurs.append(f"Vérification après démarrage impossible : {exc}")
+    for note in notes_empreintes:
+        if note not in avertissements:
+            avertissements.append(note)
+            log("avertissement: " + note)
     if erreurs:
         # Retour arrière : arrêt de la cible, restauration de ses données, source relancée.
         try:
