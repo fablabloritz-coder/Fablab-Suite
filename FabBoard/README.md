@@ -710,6 +710,19 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.51.1 — 2027-01-02
+
+#### Pundus 3.51.1 : rendu réel du mur corrigé
+
+- Thème sombre retravaillé sur le vrai tableau : cartes brun ochre chaud, papier ambré clair et encres sombres dédiées dans les panneaux intérieurs, contrastes ≥ 4,5:1 conservés ; les panneaux ne reprennent plus l'encre crème du fond.
+- Contours noirs épais sur les vraies cartes via le rôle --fb-p-outline (et non plus l'encre de texte) ; le bandeau de mission chaude est enfin stylé (coquille .missions-chaud-banniere → .mission-chaud-banniere).
+- Grain de papier et mascotte réellement visibles : opacités 0,85/0,75 en multiply et 0,16/0,20, mascotte remise derrière les panneaux et SVG réparé (commentaire XML invalide contenant « -- », qui empêchait tout rendu).
+- Missions denses sur le tableau réel : lignes en cartes compactes (titre, catégorie, état, retard), tirets gris .missions-vide masqués, descriptions redondantes retirées de la liste large (la note reste dans le détail), huit missions visibles sans trou.
+- En-têtes en ruban court (largeur au contenu), coin haut droit écorné et petite ombre ; titres de missions manuscrits avec Kalam Bold embarquée (woff2 + licence OFL), casse naturelle pour les missions chaudes et le détail, en-têtes et chiffres gardant Luckiest Guy.
+- Vérification sur le vrai fabboard.mawheart.fr avec les données réelles (avant = stable 3.51.0, après = actifs locaux) en mural et petite tuile 4×2, clair et sombre : captures et mesures dans docs/captures/2027-01-02-fabboard-pundus-reel ; skin Classique inchangé.
+
+---
+
 ### v3.51.0 — 2027-01-02
 
 #### Skin Pundus et variables à trois niveaux
