@@ -721,6 +721,22 @@ async function main() {
     messages: [],
     sauvegarde: "Sauvegarde automatique des deux versions avant tout changement.",
   };
+  // Texte de la confirmation avec des donnees plus fournies signalees.
+  resultat.basculeDonnees = contexte.simpleSwitchApercuTexte(
+    {
+      ok: true,
+      source: "beta",
+      cible: "stable",
+      versions: [{ app: "FabHome", source: "1.3.0", cible: "1.2.0" }],
+      bases: [{ app: "FabHome", etat: "compatible", compatible: true, message: "Compatible" }],
+      donnees: [
+        "FabHome : la stable a 1 humain de plus que la bêta (3030 contre 3029, table annuaire_humains).",
+      ],
+      messages: [],
+      sauvegarde: "Sauvegarde automatique des deux versions avant tout changement.",
+    },
+    false
+  );
 
   // Parcours local de la beta : ni domaine, ni DNS, ni NPM. Le champ domaine
   // et l'apercu beta.mawheart.fr restent disponibles quand on choisit domaine.

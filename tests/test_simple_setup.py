@@ -299,6 +299,16 @@ class MiseEnRouteJsTest(unittest.TestCase):
         self.assertIn("Sauvegarde", corps)
         self.assertIn("Basculer sur la bêta ?", corps)
 
+    def test_apercu_js_annonce_les_donnees_remplacees(self):
+        texte = self.mesures["basculeDonnees"]
+        self.assertIn("Données :", texte)
+        self.assertIn(
+            "FabHome : la stable a 1 humain de plus que la bêta "
+            "(3030 contre 3029, table annuaire_humains).",
+            texte,
+        )
+        self.assertIn("Revenir à la stable ?", texte)
+
     def test_bascule_refusee_par_le_controle_n_appelle_pas_la_bascule(self):
         refus = self.mesures["basculeRefusee"]
         self.assertFalse(refus["basculeAppelee"])
@@ -1269,7 +1279,7 @@ class MiseEnRouteBackendTest(unittest.TestCase):
         commandes = [c[1] for c in captures if c[0] == "cmd"]
         self.assertFalse(any(" basculer " in c for c in commandes), commandes)
 
-    def _apercu_bascule(self, ok=True, erreurs=None):
+    def _apercu_bascule(self, ok=True, erreurs=None, donnees=None):
         charge = {
             "ok": ok,
             "errors": list(erreurs or []),
@@ -1288,7 +1298,12 @@ class MiseEnRouteBackendTest(unittest.TestCase):
                 }
                 for index, app in enumerate(fabsuite_ssh_gui.modes.APP_IDS)
             },
-            "changements": {"compatible": ok, "bases": {}, "versions": {}},
+            "changements": {
+                "compatible": ok,
+                "bases": {},
+                "versions": {},
+                "donnees": donnees or {},
+            },
             "sauvegarde": {
                 "prevue": True,
                 "faite": False,
@@ -1333,6 +1348,56 @@ class MiseEnRouteBackendTest(unittest.TestCase):
         self.assertIn("Changement refusé", resultat["titre"])
         self.assertIn("Rien n'a été modifié", resultat["action"])
         self.assertEqual(resultat["preflight"]["bases"][0]["etat"], "incompatible")
+        commandes = [c[1] for c in captures if c[0] == "cmd"]
+        self.assertFalse(any(" basculer " in c for c in commandes), commandes)
+
+    def test_apercu_bascule_refuse_si_cible_plus_fournie(self):
+        captures = []
+        phrase = (
+            "FabHome : la bêta a 1 humain de plus que la stable "
+            "(3030 contre 3029, table annuaire_humains)."
+        )
+        erreurs = [
+            phrase
+            + " La bascule remplacerait ces données plus fournies par celles "
+            "de la stable. Refusée pour ne pas faire reculer la bêta ; rien "
+            "n'a été copié."
+        ]
+        donnees = {
+            "bascule_refusee": True,
+            "apps": {
+                "fabhome": {
+                    "etat": "cible_plus_fournie",
+                    "regressions": [
+                        {
+                            "base": "fabhome.db",
+                            "table": "annuaire_humains",
+                            "source": 3029,
+                            "cible": 3030,
+                            "ecart": 1,
+                        }
+                    ],
+                    "messages": [phrase],
+                }
+            },
+            "messages": [phrase],
+        }
+        reponses = [
+            (1, self._apercu_bascule(ok=False, erreurs=erreurs, donnees=donnees))
+        ]
+        backend = self._backend_bascule(captures, reponses)
+        backend.beta_status = lambda: self._etat(active_channel="stable")
+        resultat = backend.simple_switch_preview("beta")
+        self.assertFalse(resultat["ok"])
+        self.assertIn("Changement refusé", resultat["titre"])
+        self.assertIn("1 humain de plus que la stable", resultat["message"])
+        self.assertIn("3030 contre 3029", resultat["message"])
+        self.assertIn("Refusée pour ne pas faire reculer la bêta", resultat["message"])
+        self.assertEqual(
+            resultat["preflight"]["donnees"],
+            [phrase],
+        )
+        self.assertTrue(resultat["preflight"]["donnees_bloquees"])
         commandes = [c[1] for c in captures if c[0] == "cmd"]
         self.assertFalse(any(" basculer " in c for c in commandes), commandes)
 

@@ -6876,6 +6876,12 @@ exit 0
         """Traduit le JSON de preflight en lignes simples pour la confirmation."""
         apps = resultat.get("apps") or {}
         changements = resultat.get("changements") or {}
+        donnees_info = changements.get("donnees") or {}
+        donnees_messages = [
+            str(m)
+            for m in (donnees_info.get("messages") or [])
+            if str(m).strip()
+        ]
         sauvegarde = resultat.get("sauvegarde") or changements.get("sauvegarde") or {}
         messages_sauvegarde = str(
             sauvegarde.get("message")
@@ -6937,6 +6943,8 @@ exit 0
         return {
             "versions": versions,
             "bases": bases,
+            "donnees": donnees_messages,
+            "donnees_bloquees": bool(donnees_info.get("bascule_refusee")),
             "messages": [str(m) for m in (resultat.get("errors") or [])]
             + [str(m) for m in (resultat.get("avertissements") or [])],
             "sauvegarde": messages_sauvegarde,

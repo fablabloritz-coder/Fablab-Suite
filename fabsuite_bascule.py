@@ -674,6 +674,59 @@ def compteurs_tables(db_path, config=None, app=None):
     return _lire_base_sqlite(db_path, _lire, config=config, app=app)
 
 
+# Noms lisibles des tables principales pour les messages de bascule.
+LIBELLES_TABLES = {
+    "annuaire_humains": ("humain", "humains"),
+    "personnes": ("personne", "personnes"),
+    "fiches": ("fiche", "fiches"),
+    "parametres": ("paramètre", "paramètres"),
+    "prets": ("prêt", "prêts"),
+    "pret_materiels": ("prêt de matériel", "prêts de matériel"),
+    "reservations": ("réservation", "réservations"),
+    "inventaire": ("matériel d'inventaire", "matériels d'inventaire"),
+    "machines": ("machine", "machines"),
+    "consommations": ("consommation", "consommations"),
+    "missions": ("mission", "missions"),
+    "widgets_disponibles": ("widget", "widgets"),
+}
+
+
+def differences_donnees(compteurs_source, compteurs_cible):
+    """Tables où la cible a plus de lignes que la source.
+
+    La bascule copie la source vers la cible : chaque table listée ferait
+    reculer la cible (des lignes présentes dans la cible seraient remplacées
+    par moins de lignes venues de la source).
+    """
+    regressions = []
+    tables = set(compteurs_source or {}) | set(compteurs_cible or {})
+    for table in sorted(tables):
+        source = int((compteurs_source or {}).get(table, 0) or 0)
+        cible = int((compteurs_cible or {}).get(table, 0) or 0)
+        if cible > source:
+            regressions.append(
+                {
+                    "table": table,
+                    "source": source,
+                    "cible": cible,
+                    "ecart": cible - source,
+                }
+            )
+    return regressions
+
+
+def phrase_difference_donnees(app, table, source, cible, nom_source, nom_cible):
+    """Phrase simple : « la bêta a 1 humain de plus que la stable »."""
+    singulier, pluriel = LIBELLES_TABLES.get(table, ("ligne", "lignes"))
+    ecart = int(cible) - int(source)
+    unite = singulier if ecart == 1 else pluriel
+    libelle = NOMS.get(app, app)
+    return (
+        f"{libelle} : {nom_cible} a {ecart} {unite} de plus que {nom_source} "
+        f"({int(cible)} contre {int(source)}, table {table})"
+    )
+
+
 def _bases(dossier_donnees, app):
     """Toutes les bases SQLite d'une application (nom connu + fichiers .db)."""
     if not os.path.isdir(dossier_donnees):
@@ -752,6 +805,8 @@ def preflight(config):
     config.setdefault("_executeurs_lecture", {})
     source = config["source"]
     cible = config["cible"]
+    nom_source = NOM_CHANNEL.get(source, source)
+    nom_cible = NOM_CHANNEL.get(cible, cible)
     env_source = config["env_source"]
     env_cible = config["env_cible"]
     erreurs = []
@@ -810,6 +865,9 @@ def preflight(config):
         etats_bases = []
         modes_ecriture = []
         bases_details = []
+        regressions_donnees = []
+        messages_donnees = []
+        etat_donnees = "inconnu"
         for base in bases:
             nom_base = os.path.basename(base)
             try:
@@ -852,6 +910,50 @@ def preflight(config):
                         avertissements.append(
                             f"{NOMS[app]} : structure de {nom_base} non comparée "
                             f"({exc})."
+                        )
+                    # La copie remplace la cible par la source. Si la cible a
+                    # plus de lignes que la source, la bascule ferait reculer
+                    # les données : on compare table par table avant d'agir.
+                    try:
+                        compteurs_src = compteurs_tables(
+                            base, config=config, app=app
+                        )
+                        compteurs_cib = compteurs_tables(
+                            cible_base, config=config, app=app
+                        )
+                        regressions = differences_donnees(
+                            compteurs_src, compteurs_cib
+                        )
+                        tables = set(compteurs_src) | set(compteurs_cib)
+                        if regressions:
+                            etat_donnees = "cible_plus_fournie"
+                        elif any(
+                            int(compteurs_src.get(table, 0) or 0)
+                            > int(compteurs_cib.get(table, 0) or 0)
+                            for table in tables
+                        ):
+                            etat_donnees = "source_plus_fournie"
+                        else:
+                            etat_donnees = "egales"
+                        for regression in regressions:
+                            regressions_donnees.append(
+                                {"base": nom_base, **regression}
+                            )
+                            messages_donnees.append(
+                                phrase_difference_donnees(
+                                    app,
+                                    regression["table"],
+                                    regression["source"],
+                                    regression["cible"],
+                                    nom_source,
+                                    nom_cible,
+                                )
+                                + "."
+                            )
+                    except Exception as exc:
+                        avertissements.append(
+                            f"{NOMS[app]} : données de {nom_base} non comparées "
+                            f"entre la source et la cible ({exc})."
                         )
                 if attendu is not None and version is not None:
                     if version < attendu:
@@ -933,6 +1035,13 @@ def preflight(config):
                         f"{NOMS[app]} : la base source sera mise à niveau par "
                         f"la version cible ({'; '.join(raisons_structure)})."
                     )
+        if messages_donnees:
+            erreurs.append(
+                " ; ".join(messages_donnees)
+                + f" La bascule remplacerait ces données plus fournies par "
+                f"celles de {nom_source}. Refusée pour ne pas faire reculer "
+                f"{nom_cible} ; rien n'a été copié."
+            )
         app_info = {
             "source_dir": dossier,
             "schema_source": schema_source,
@@ -948,6 +1057,9 @@ def preflight(config):
             "changements": changements,
             "etat_bases": etat_bases,
             "ecriture": mode_ecriture,
+            "etat_donnees": etat_donnees,
+            "donnees_regressions": regressions_donnees,
+            "donnees_changements": messages_donnees,
         }
         apps[app] = app_info
         if erreurs_lecture:
@@ -998,6 +1110,25 @@ def preflight(config):
                 "ecriture": info.get("ecriture", ""),
             }
             for app, info in apps.items()
+        },
+        "donnees": {
+            "bascule_refusee": any(
+                list(info.get("donnees_changements") or [])
+                for info in apps.values()
+            ),
+            "apps": {
+                app: {
+                    "etat": info.get("etat_donnees", "inconnu"),
+                    "regressions": list(info.get("donnees_regressions") or []),
+                    "messages": list(info.get("donnees_changements") or []),
+                }
+                for app, info in apps.items()
+            },
+            "messages": [
+                message
+                for info in apps.values()
+                for message in (info.get("donnees_changements") or [])
+            ],
         },
         "sauvegarde": {
             "prevue": True,
