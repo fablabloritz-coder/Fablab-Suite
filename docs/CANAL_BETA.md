@@ -19,8 +19,10 @@ code cible, la structure copiée est comparée à celle que la cible savait lire
 et écrire ; une colonne ou une table en plus est ignorée. Seule une vraie
 incompatibilité (colonne renommée/supprimée, type changé, champ obligatoire
 ajouté sans défaut, table découpée) ou un échec de contrôle déclenche le
-rollback : arrêt cible, restauration de ses données d'avant, relance de la
-source, avec un message qui nomme l'app et la raison. Keycloak reste partagé
+rollback : arrêt cible, restauration de ses données d'avant, puis remise des
+deux canaux dans leur état d'avant la bascule (source relancée si elle
+tournait, cible relancée ou laissée arrêtée comme avant), avec un message qui
+nomme l'app et la raison. Keycloak reste partagé
 (`~/fablab-suite/keycloak`, realm `fabsuite`).
 
 Pour un premier essai en local (sans DNS ni NPM), choisir une exposition

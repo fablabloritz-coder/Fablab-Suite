@@ -97,6 +97,23 @@ def _racine_etat_bascule(config):
     ).strip() or "."
 
 
+def _dossier_travail_bascule(config, prefixe="fabsuite-bascule-"):
+    """Cree un dossier temporaire dans le dossier de travail, jamais dans /tmp.
+
+    Docker snap ne voit pas `/tmp` de l'hote : un montage sous `/tmp` apparait
+    vide dans le conteneur. Tous les dossiers temporaires de la bascule sont
+    donc crees sous `racine_etat` (ou `scripts_dir`), deja visible du demon.
+    """
+    parent = os.path.abspath(_racine_etat_bascule(config or {}))
+    try:
+        os.makedirs(parent, exist_ok=True)
+    except OSError as exc:
+        raise RuntimeError(
+            f"dossier de travail de la bascule inaccessible : {parent} ({exc})"
+        ) from None
+    return tempfile.mkdtemp(prefix=prefixe, dir=parent)
+
+
 def _etat_bascule_chemin(config):
     return os.path.join(_racine_etat_bascule(config), ETAT_BASCULE_NOM)
 
@@ -368,19 +385,7 @@ def _dossier_temporaire_lecture(config):
     l'hote. Le dossier de travail de la bascule (`racine_etat`) est deja
     monte par les copies par conteneur : on cree la copie de lecture a cote.
     """
-    parent = ""
-    if config:
-        parent = str(
-            config.get("racine_etat") or config.get("scripts_dir") or ""
-        ).strip()
-    if parent:
-        try:
-            os.makedirs(parent, exist_ok=True)
-        except OSError:
-            parent = ""
-    return tempfile.mkdtemp(
-        prefix="fabsuite-bascule-lecture-", dir=parent or None
-    )
+    return _dossier_travail_bascule(config, "fabsuite-bascule-lecture-")
 
 
 def _copier_base_par_conteneur(db_path, dossier_tmp, config, app):
@@ -1133,7 +1138,9 @@ def _remplacer_base_cible(base_cible, fichier_fusion, config=None, app=None):
     """Remplace la base cible par la base fusionnée, hôte ou conteneur."""
     executeur = _executeur_copie(config) if config is not None else None
     if executeur is not None:
-        dossier_tmp = tempfile.mkdtemp(prefix="fabsuite-bascule-fusion-")
+        dossier_tmp = _dossier_travail_bascule(
+            config, "fabsuite-bascule-fusion-envoi-"
+        )
         try:
             nom = os.path.basename(base_cible)
             copie = os.path.join(dossier_tmp, nom)
@@ -1209,7 +1216,9 @@ def fusionner_base(
             "ignorees": 0,
             "journal": [],
         }
-    dossier_tmp = tempfile.mkdtemp(prefix="fabsuite-bascule-fusion-")
+    dossier_tmp = _dossier_travail_bascule(
+        config, "fabsuite-bascule-fusion-"
+    )
     connexions = []
     try:
         copie_source = os.path.join(dossier_tmp, "source", nom)
@@ -2577,18 +2586,20 @@ def _copier_arbre_hote(source, cible, fusionner=False):
             )
 
 
-def _copier_base_sqlite(source, cible):
+def _copier_base_sqlite(source, cible, config=None):
     """Copie SQLite coherente, sans toucher a la source ni copier ses droits.
 
     La base source et ses compagnons (-wal, -shm, -journal) sont d'abord copies
-    dans un dossier temporaire : SQLite y applique le WAL. La source n'est
-    jamais ouverte directement et reste intacte (aucun -shm cree chez elle).
+    dans un dossier temporaire du dossier de travail (visible du demon Docker
+    snap, jamais `/tmp`) : SQLite y applique le WAL. La source n'est jamais
+    ouverte directement et reste intacte (aucun -shm cree chez elle).
     """
     os.makedirs(os.path.dirname(cible), exist_ok=True)
     temporaire = cible + ".bascule-tmp"
     if os.path.exists(temporaire):
         os.remove(temporaire)
-    with tempfile.TemporaryDirectory(prefix="fabsuite-bascule-") as tmp:
+    tmp = _dossier_travail_bascule(config, "fabsuite-bascule-copie-")
+    try:
         copie = os.path.join(tmp, "source.db")
         shutil.copyfile(source, copie)
         for suffixe in ("-wal", "-shm", "-journal"):
@@ -2608,6 +2619,8 @@ def _copier_base_sqlite(source, cible):
         finally:
             dst.close()
             src.close()
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
     os.replace(temporaire, cible)
     try:
         os.chmod(cible, 0o600)
@@ -2635,7 +2648,7 @@ def marquer(chemin):
         pass
 
 
-def _copier_element(source, cible):
+def _copier_element(source, cible, config=None):
     nom = os.path.basename(source)
     if nom.endswith(("-wal", "-shm")):
         return False
@@ -2643,7 +2656,7 @@ def _copier_element(source, cible):
         _copier_arbre_hote(source, cible, fusionner=True)
         return True
     if nom.endswith((".db", ".sqlite", ".sqlite3")):
-        _copier_base_sqlite(source, cible)
+        _copier_base_sqlite(source, cible, config=config)
         return True
     _copier_fichier_hote(source, cible)
     return True
@@ -2745,7 +2758,7 @@ def copier_sqlite(source, cible):
     temporaire = cible + ".bascule-tmp"
     if os.path.exists(temporaire):
         os.remove(temporaire)
-    with tempfile.TemporaryDirectory(prefix="bascule-sqlite-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="bascule-sqlite-", dir=dossier or "/") as tmp:
         copie = os.path.join(tmp, "source.db")
         shutil.copyfile(source, copie)
         for suffixe in ("-wal", "-shm", "-journal"):
@@ -3055,7 +3068,11 @@ def copier_donnees(config, rollback_dir):
             open(os.path.join(rollback_dir, cle + ".absent"), "w").close()
         os.makedirs(dst, exist_ok=True)
         for nom in sorted(os.listdir(src)):
-            _copier_element(os.path.join(src, nom), os.path.join(dst, nom))
+            _copier_element(
+                os.path.join(src, nom),
+                os.path.join(dst, nom),
+                config=config,
+            )
         copies.append(dst)
     return copies
 
@@ -3372,6 +3389,13 @@ def _executer_bascule(config, runner=None, verifieur=None):
             "fusion_proposee"
         )
     )
+    etat_conteneurs = config.get("etat_conteneurs") or conteneurs_en_marche
+    etats_initiaux = {}
+    for nom in (source, cible):
+        try:
+            etats_initiaux[nom] = etat_conteneurs(config, nom)
+        except Exception:  # pragma: no cover - filet si docker ne repond pas
+            etats_initiaux[nom] = None
 
     etat_bascule = {
         "version": 1,
@@ -3386,6 +3410,7 @@ def _executer_bascule(config, runner=None, verifieur=None):
         "fiche": config.get("fiche", ""),
         "racine_etat": _racine_etat_bascule(config),
         "rollback_dir": rollback_dir,
+        "etats_initiaux": etats_initiaux,
         "etape": "preflight",
         "pid": os.getpid(),
         "debut": datetime.now().isoformat(timespec="seconds"),
@@ -3423,19 +3448,60 @@ def _executer_bascule(config, runner=None, verifieur=None):
             cmd = ["bash", os.path.join(scripts_dir, modes.SCRIPT_HELPER), "start"]
         return runner(cmd)
 
+    def remettre_canaux():
+        """Remet source et cible dans leur etat d'avant la bascule.
+
+        Une source qui tournait est relancee ; une source arretee reste
+        arretee. La cible retrouve aussi son etat : relancee si elle tournait
+        avant la bascule, arretee sinon. Un etat inconnu (Docker muet) est
+        traite comme actif pour ne jamais laisser un canal eteint.
+        """
+        if etats_initiaux.get(source) is False:
+            log(f"retour: {source} reste arretee comme avant la bascule")
+        else:
+            try:
+                code_retour, _ = demarrer(source, source_beta)
+                log(f"retour source: code {code_retour}")
+            except Exception as exc:  # pragma: no cover - filet
+                log(f"retour source impossible: {exc}")
+        if etats_initiaux.get(cible) is False:
+            try:
+                code_retour, _ = arreter(cible, cible_beta)
+                log(f"retour cible arretee comme avant: code {code_retour}")
+            except Exception as exc:  # pragma: no cover - filet
+                log(f"retour: arret {cible} impossible: {exc}")
+        else:
+            try:
+                code_retour, _ = demarrer(cible, cible_beta)
+                log(f"retour cible: code {code_retour}")
+            except Exception as exc:  # pragma: no cover - filet
+                log(f"retour cible impossible: {exc}")
+
+    def retour_arriere(
+        restaurer=True, arreter_cible=False, nettoyer=False
+    ):
+        """Retour arriere commun : donnees puis etat des deux canaux."""
+        if arreter_cible:
+            try:
+                arreter(cible, cible_beta)
+                log(f"rollback: arret {cible}")
+            except Exception as exc:
+                log(f"rollback: arret cible impossible {exc}")
+        if nettoyer:
+            _nettoyer_conteneurs_bascule(config)
+        if restaurer:
+            restaurer_cible(config, rollback_dir)
+        remettre_canaux()
+
     # 1. Sauvegardes automatiques des deux côtés avant toute écriture.
     # Une version arrêtée n'a pas de conteneur pour relire les fichiers 0600
     # de l'utilisateur app : elle est démarrée le temps de sa sauvegarde. Si
     # cette sauvegarde échoue, ce qui a été démarré est arrêté de nouveau et
     # rien n'a été modifié.
-    etat_conteneurs = config.get("etat_conteneurs") or conteneurs_en_marche
     auto_demarrees = []
     marquer("sauvegarde", 32, "Sauvegarde automatique des deux versions…")
     for nom, beta_cote in ((source, source_beta), (cible, cible_beta)):
-        try:
-            deja_en_marche = etat_conteneurs(config, nom)
-        except Exception:  # pragma: no cover - filet si docker ne repond pas
-            deja_en_marche = None
+        deja_en_marche = etats_initiaux.get(nom)
         if deja_en_marche is not True:
             code_start, sortie_start = demarrer(nom, beta_cote)
             log(f"demarrage {nom} pour sauvegarde: code {code_start}")
@@ -3487,25 +3553,18 @@ def _executer_bascule(config, runner=None, verifieur=None):
     code_cible, sortie_cible = arreter(cible, cible_beta)
     log(f"arret {cible}: code {code_cible}")
     if code_cible != 0:
-        relancer_source_simple = demarrer(source, source_beta)
-        log(f"retour source: code {relancer_source_simple[0]}")
+        remettre_canaux()
         return {
             "ok": False,
             "etape": "arret_cible",
             "message": (
                 f"L'arrêt de {NOM_CHANNEL[cible]} avant copie a échoué ; "
-                "aucune donnée n'a été copiée et la version de départ a été relancée."
+                "aucune donnée n'a été copiée et les deux canaux ont été "
+                "remis dans leur état d'avant la bascule."
             ),
             "detail": "\n".join((sortie_cible or "").splitlines()[-3:]),
             "journal": journal,
         }
-
-    def relancer_source():
-        try:
-            code_retour, _ = demarrer(source, source_beta)
-            log(f"retour source: code {code_retour}")
-        except Exception as exc:  # pragma: no cover - filet
-            log(f"retour source impossible: {exc}")
 
     marquer("preparation_copie", 50, "Version de départ arrêtée. Préparation de la copie…")
     # 3. Compteurs et empreintes de la source avant copie.
@@ -3552,13 +3611,14 @@ def _executer_bascule(config, runner=None, verifieur=None):
                         )
     except Exception as exc:
         log(f"lecture des compteurs source impossible: {exc}")
-        relancer_source()
+        remettre_canaux()
         return {
             "ok": False,
             "etape": "compteurs_source",
             "message": (
                 "La lecture des compteurs de la source a échoué ; aucune donnée "
-                "n'a été copiée et la version de départ a été relancée."
+                "n'a été copiée et les deux canaux ont été remis dans leur état "
+                "d'avant la bascule."
             ),
             "detail": str(exc)[:300],
             "journal": journal,
@@ -3569,13 +3629,11 @@ def _executer_bascule(config, runner=None, verifieur=None):
         copier_donnees(config, rollback_dir)
         log("copie des donnees terminee")
     except Exception as exc:
-        _nettoyer_conteneurs_bascule(config)
-        restaurer_cible(config, rollback_dir)
-        relancer_source()
+        retour_arriere(restaurer=True, nettoyer=True)
         return {
             "ok": False,
             "etape": "copie",
-            "message": "La copie des données a échoué ; les données de la cible ont été restaurées et la version de départ relancée.",
+            "message": "La copie des données a échoué ; les données de la cible ont été restaurées et les deux canaux remis dans leur état d'avant la bascule.",
             "detail": str(exc)[:300],
             "journal": journal,
         }
@@ -3596,16 +3654,14 @@ def _executer_bascule(config, runner=None, verifieur=None):
                 f"{len(resultats_fusion)} base(s)"
             )
         except Exception as exc:
-            _nettoyer_conteneurs_bascule(config)
-            restaurer_cible(config, rollback_dir)
-            relancer_source()
+            retour_arriere(restaurer=True, nettoyer=True)
             return {
                 "ok": False,
                 "etape": "fusion",
                 "message": (
                     "La fusion des données a échoué ; rien n'a été ajouté "
                     "et les données d'avant la bascule ont été restaurées. "
-                    f"{NOM_CHANNEL[source]} a été relancée."
+                    "Les deux canaux ont été remis dans leur état d'avant la bascule."
                 ),
                 "detail": str(exc)[:300],
                 "journal": journal,
@@ -3628,17 +3684,11 @@ def _executer_bascule(config, runner=None, verifieur=None):
     code, sortie = demarrer(cible, cible_beta)
     log(f"demarrage {cible}: code {code}")
     if code != 0:
-        restaurer_cible(config, rollback_dir)
-        try:
-            arreter(cible, cible_beta)
-            log(f"rollback: arret {cible}")
-        except Exception:
-            pass
-        relancer_source()
+        retour_arriere(restaurer=True, arreter_cible=True)
         return {
             "ok": False,
             "etape": "demarrage_cible",
-            "message": f"{NOM_CHANNEL[cible]} n'a pas démarré ; ses données d'avant ont été restaurées et {NOM_CHANNEL[source]} a été relancée.",
+            "message": f"{NOM_CHANNEL[cible]} n'a pas démarré ; ses données d'avant ont été restaurées et les deux canaux remis dans leur état d'avant la bascule.",
             "detail": "\n".join((sortie or "").splitlines()[-3:]),
             "journal": journal,
         }
@@ -3787,15 +3837,11 @@ def _executer_bascule(config, runner=None, verifieur=None):
             avertissements.append(note)
             log("avertissement: " + note)
     if erreurs:
-        # Retour arrière : arrêt de la cible, restauration de ses données, source relancée.
-        try:
-            arreter(cible, cible_beta)
-            log(f"rollback: arret {cible}")
-        except Exception as exc:
-            log(f"rollback: arret cible impossible {exc}")
-        _nettoyer_conteneurs_bascule(config)
-        restaurer_cible(config, rollback_dir)
-        relancer_source()
+        # Retour arrière : arrêt de la cible, restauration de ses données,
+        # puis remise des deux canaux dans leur état d'avant la bascule.
+        retour_arriere(
+            restaurer=True, arreter_cible=True, nettoyer=True
+        )
         raison = erreurs[0]
         return {
             "ok": False,
@@ -3803,8 +3849,9 @@ def _executer_bascule(config, runner=None, verifieur=None):
             "errors": erreurs,
             "message": (
                 f"La bascule a été annulée : {raison}. "
-                f"{NOM_CHANNEL[cible]} a été arrêtée, ses données d'avant restaurées, "
-                f"et {NOM_CHANNEL[source]} a été relancée. Aucune donnée n'est perdue."
+                f"Les données de {NOM_CHANNEL[cible]} d'avant la bascule ont été "
+                "restaurées et les deux canaux remis dans leur état d'avant la "
+                "bascule. Aucune donnée n'est perdue."
             ),
             "rollback_dir": rollback_dir,
             "journal": journal,
@@ -3987,6 +4034,7 @@ def reparer(config, runner=None):
             "racine_etat": racine,
             "rollback_dir": etat.get("rollback_dir", ""),
         }
+        etats_initiaux = etat.get("etats_initiaux") or {}
         journal = []
 
         def log(texte):
@@ -4011,16 +4059,22 @@ def reparer(config, runner=None):
             if rollback_dir:
                 restaurer_cible(config_reparation, rollback_dir)
                 log("reparation: donnees de la cible restaurees")
-            code, sortie = runner(
-                _commande_service(scripts_dir, "start", source == "beta")
-            )
-            log(f"reparation: demarrage {source}: code {code}")
-            if code != 0:
-                raise RuntimeError(
-                    (sortie or "").strip().splitlines()[-1][:300]
-                    if (sortie or "").strip()
-                    else f"démarrage de {NOM_CHANNEL[source]} impossible (code {code})"
+            for canal in (source, cible):
+                if etats_initiaux.get(canal) is False:
+                    log(
+                        f"reparation: {canal} reste arrete comme avant la bascule"
+                    )
+                    continue
+                code, sortie = runner(
+                    _commande_service(scripts_dir, "start", canal == "beta")
                 )
+                log(f"reparation: demarrage {canal}: code {code}")
+                if code != 0:
+                    raise RuntimeError(
+                        (sortie or "").strip().splitlines()[-1][:300]
+                        if (sortie or "").strip()
+                        else f"démarrage de {NOM_CHANNEL[canal]} impossible (code {code})"
+                    )
         except Exception as exc:
             return {
                 "ok": False,
@@ -4040,8 +4094,8 @@ def reparer(config, runner=None):
             "canal": source,
             "message": (
                 f"Une bascule interrompue a été annulée : {NOM_CHANNEL[cible]} "
-                f"a été arrêtée et ses données d'avant restaurées, puis "
-                f"{NOM_CHANNEL[source]} a été relancée."
+                "a été arrêtée et ses données d'avant restaurées, puis les deux "
+                "canaux ont été remis dans leur état d'avant la bascule."
             ),
             "journal": journal,
         }
