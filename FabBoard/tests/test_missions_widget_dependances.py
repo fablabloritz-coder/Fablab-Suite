@@ -784,10 +784,10 @@ class MissionsWidgetConfigurationTest(unittest.TestCase):
         style = self.template.split('<style>')[1].split('</style>')[0]
         refonte = (APP / 'static' / 'css' / 'refonte.css').read_text(encoding='utf-8')
         for source in (style, refonte):
-            self.assertIn('.missions-avec-detail .missions-table th.service-head', source)
-            self.assertIn('.missions-avec-detail .missions-table td.service-cell', source)
-            self.assertIn('.missions-avec-detail .mission-chaud-service', source)
-            self.assertIn('.missions-avec-detail .missions-detail-service', source)
+            self.assertIn('.missions-pleine-page .missions-table th.service-head', source)
+            self.assertIn('.missions-pleine-page .missions-table td.service-cell', source)
+            self.assertIn('.missions-pleine-page .mission-chaud-service', source)
+            self.assertIn('.missions-pleine-page .missions-detail-service', source)
         detail = self.template.split('function detailHtml(m, index, total)', 1)[1]
         detail = detail.split('// Héros figé')[0]
         self.assertNotIn('missions-detail-service', detail)
@@ -796,6 +796,23 @@ class MissionsWidgetConfigurationTest(unittest.TestCase):
         # Dernière étape hors pleine page).
         for entete in ('Mission', 'État', 'Retard'):
             self.assertIn(entete, self.template)
+
+    def test_pleine_page_quelle_que_la_largeur_et_liste_a_defilement_propre(self):
+        # Le cadre étroit (1280 de large, ~860 px utiles) reste en pleine
+        # page : Service retiré, volet détails dès 760 px de large.
+        self.assertIn('const pleinePage = largeur >= 600 && hauteur >= 520;', self.template)
+        self.assertIn('const avecDetail = largeur >= 760 && hauteur >= 520;', self.template)
+        self.assertIn("classList.toggle('missions-pleine-page', pleinePage)", self.template)
+        self.assertIn("classList.toggle('missions-avec-detail', avecDetail)", self.template)
+        # Repli de la liste : masque de défilement et défilement interne quand
+        # le défilement automatique est coupé ; marge basse pour la dernière
+        # ligne et son badge.
+        self.assertIn('mask-image: linear-gradient(to bottom', self.template)
+        self.assertIn('.missions-avec-detail.sans-defilement .missions-liste-scroll', self.template)
+        self.assertIn('overflow-y: auto;', self.template.split(
+            '.missions-avec-detail.sans-defilement .missions-liste-scroll', 1)[1].split('}', 1)[0])
+        bloc_marge = self.template.split('Marge basse de la piste', 1)[1].split('}', 1)[0]
+        self.assertIn('padding-bottom: calc(1.25rem * var(--ws, 1));', bloc_marge)
 
     def test_compteurs_dans_une_zone_qui_se_replie(self):
         self.assertIn('class="missions-compteurs-zone"', self.template)

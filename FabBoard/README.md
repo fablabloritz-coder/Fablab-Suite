@@ -708,6 +708,17 @@ se place uniquement dans l'environnement du service, jamais dans le dépôt ni d
 
 <!-- changelog:start -->
 
+### v3.50.1 — 2027-01-02
+
+#### Retours du mur 3.50.0 : Timer, Missions étroites et défilement
+
+- Compte à rebours : le message de fin s'adapte à la hauteur de la tuile ; dans une tuile basse (1280×720, 1600×900), le drapeau et le texte passent sur une ligne et ne chevauchent plus le bandeau du titre. L'Horloge est vérifiée sans débordement aux quatre tailles.
+- Missions en pleine page : le Service est retiré quelle que soit la largeur, cadre étroit à 1280 compris ; le volet détails s'affiche dès 760 px de large et la tuile réduite garde son comportement.
+- Missions en pleine page étroite : la liste garde un défilement interne propre, avec un fondu bas et une marge sous la dernière ligne pour que la ligne et son badge ne soient plus coupés sous le bord arrondi.
+- Vérification : captures Playwright avant/après à 1280×720, 1600×900, 1920×1080 et 2560×1440 dans docs/captures/2027-01-02-fabboard-retours-betha ; aucune erreur JavaScript.
+
+---
+
 ### v3.50.0 — 2027-01-01
 
 #### Âme de la stable, palettes dérivées et Missions sans Service

@@ -556,12 +556,51 @@ body.dashboard-tv .widget-timer .timer-target-date {
 }
 body.dashboard-tv .widget-timer .timer-termine {
     display: flex;
+    flex-direction: column;
     align-items: center;
-    gap: 8px;
+    justify-content: center;
+    gap: clamp(2px, 1cqh, 8px);
+    width: 100%;
+    max-height: 100%;
+    min-height: 0;
+    padding: 0;
+    overflow: hidden;
     font-family: var(--fb-police-titre);
-    font-size: min(40px, 12cqw, 26cqh);
     font-weight: 800;
+    line-height: 1.05;
     color: var(--fb-encre);
+}
+body.dashboard-tv .widget-timer .timer-termine .bi {
+    flex: 0 0 auto;
+    font-size: min(calc(36px * var(--ws, 1)), 7cqw, 20cqh);
+    line-height: 1;
+}
+body.dashboard-tv .widget-timer .timer-termine-texte {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    font-size: min(calc(34px * var(--ws, 1)), 7cqw, 22cqh);
+    max-height: 100%;
+    line-height: 1.05;
+    letter-spacing: 0.02em;
+    text-align: center;
+    overflow-wrap: anywhere;
+    display: block;
+    overflow: hidden;
+}
+/* Tuile basse : le message de fin passe sur une ligne (drapeau + texte) pour
+   tenir dans le corps disponible sans chevaucher le bandeau du titre. */
+@container timer (max-height: 140px) {
+    body.dashboard-tv .widget-timer .timer-termine {
+        flex-direction: row;
+        gap: clamp(4px, 2cqw, 10px);
+    }
+    body.dashboard-tv .widget-timer .timer-termine .bi {
+        font-size: min(calc(30px * var(--ws, 1)), 6cqw, 18cqh);
+    }
+    body.dashboard-tv .widget-timer .timer-termine-texte {
+        font-size: min(calc(28px * var(--ws, 1)), 6.5cqw, 22cqh);
+    }
 }
 
 /* 03 Compteurs */
@@ -1267,7 +1306,7 @@ body.dashboard-tv .dashboard-widget[class*="widget-scale-"][data-taille="plein"]
 body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-timer .timer-label { font-size: calc(12px * var(--ws, 1)); }
 body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-timer .timer-target-date { font-size: calc(14px * var(--ws, 1)); }
 body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-timer .timer-sep { font-size: min(calc(48px * var(--ws, 1)), 14cqw, 36cqh); }
-body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-timer .timer-termine { font-size: min(calc(40px * var(--ws, 1)), 12cqw, 26cqh); }
+body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-timer .timer-termine { font-size: inherit; }
 body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-horloge .horloge-date { font-size: calc(14px * var(--ws, 1)); }
 body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-horloge .horloge-info { font-size: calc(12px * var(--ws, 1)); }
 body.dashboard-tv .dashboard-widget[class*="widget-scale-"] .widget-texte-libre .texte-contenu { font-size: calc(20px * var(--ws, 1)); }
@@ -1429,10 +1468,10 @@ body.dashboard-tv .dashboard-widget .widget-fabtrack-missions .missions-table tb
 
 /* Pleine page : colonne Service et libellé « Service » retirés (titre, note,
    état, échéance), y compris dans le volet détails et les missions chaudes. */
-body.dashboard-tv .dashboard-widget .widget-fabtrack-missions.missions-avec-detail .missions-table th.service-head,
-body.dashboard-tv .dashboard-widget .widget-fabtrack-missions.missions-avec-detail .missions-table td.service-cell,
-body.dashboard-tv .dashboard-widget .widget-fabtrack-missions.missions-avec-detail .mission-chaud-service,
-body.dashboard-tv .dashboard-widget .widget-fabtrack-missions.missions-avec-detail .missions-detail-service {
+body.dashboard-tv .dashboard-widget .widget-fabtrack-missions.missions-pleine-page .missions-table th.service-head,
+body.dashboard-tv .dashboard-widget .widget-fabtrack-missions.missions-pleine-page .missions-table td.service-cell,
+body.dashboard-tv .dashboard-widget .widget-fabtrack-missions.missions-pleine-page .mission-chaud-service,
+body.dashboard-tv .dashboard-widget .widget-fabtrack-missions.missions-pleine-page .missions-detail-service {
     display: none;
 }
 

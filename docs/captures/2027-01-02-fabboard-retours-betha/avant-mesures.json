@@ -1,0 +1,734 @@
+{
+  "1280x720": {
+    "mesures": {
+      "cartes": [
+        {
+          "code": "fabtrack_missions",
+          "taille": "large",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "horloge",
+          "taille": "tuile",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "timer",
+          "taille": "tuile",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_missions",
+          "taille": "tuile",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        }
+      ],
+      "timer": {
+        "card": {
+          "t": 142,
+          "b": 240,
+          "l": 908,
+          "r": 1261,
+          "w": 354,
+          "h": 98
+        },
+        "entete": {
+          "t": 153,
+          "b": 177,
+          "l": 919,
+          "r": 1250,
+          "w": 332,
+          "h": 24
+        },
+        "corps": {
+          "t": 179,
+          "b": 206,
+          "l": 919,
+          "r": 1250,
+          "w": 332,
+          "h": 28
+        },
+        "termine": {
+          "t": 162,
+          "b": 223,
+          "l": 919,
+          "r": 1250,
+          "w": 332,
+          "h": 60
+        },
+        "texte": {
+          "t": 199,
+          "b": 218,
+          "l": 983,
+          "r": 1185,
+          "w": 202,
+          "h": 18
+        },
+        "pied": {
+          "t": 210,
+          "b": 229,
+          "l": 919,
+          "r": 1250,
+          "w": 332,
+          "h": 18
+        },
+        "chevaucheEntete": true,
+        "debordeCorps": true
+      },
+      "horloge": {
+        "card": {
+          "t": 19,
+          "b": 117,
+          "l": 908,
+          "r": 1261,
+          "w": 354,
+          "h": 98
+        },
+        "entete": {
+          "t": 30,
+          "b": 54,
+          "l": 919,
+          "r": 1250,
+          "w": 332,
+          "h": 24
+        },
+        "corps": {
+          "t": 56,
+          "b": 106,
+          "l": 919,
+          "r": 1250,
+          "w": 332,
+          "h": 50
+        },
+        "heure": {
+          "t": 56,
+          "b": 83,
+          "l": 919,
+          "r": 1250,
+          "w": 332,
+          "h": 27
+        },
+        "chevaucheEntete": false,
+        "debordeCorps": false
+      },
+      "missions": [
+        {
+          "cls": "widget widget-fabtrack-missions missions-widget fs-widget-theme-sombre",
+          "taille": "large",
+          "card": {
+            "t": 19,
+            "b": 574,
+            "l": 19,
+            "r": 883,
+            "w": 864,
+            "h": 555
+          },
+          "corps": {
+            "t": 118,
+            "b": 551,
+            "l": 42,
+            "r": 860,
+            "w": 818,
+            "h": 432
+          },
+          "serviceDisplay": "table-cell",
+          "detailVisible": "none",
+          "corpsOverflow": "auto",
+          "corpsScrollH": 537,
+          "corpsClientH": 432,
+          "scrollOverflow": "visible",
+          "scrollH": 0,
+          "scrollContentH": 0,
+          "texte": "MISSIONS | À faire 3 | En cours 5 | En retard 2 | 3 | missions à faire | MISSIONS CHAUDES | 3 | "
+        },
+        {
+          "cls": "widget widget-fabtrack-missions missions-widget fs-widget-theme-sombre missions-etroit",
+          "taille": "tuile",
+          "card": {
+            "t": 264,
+            "b": 574,
+            "l": 908,
+            "r": 1261,
+            "w": 354,
+            "h": 309
+          },
+          "corps": {
+            "t": 344,
+            "b": 555,
+            "l": 927,
+            "r": 1242,
+            "w": 316,
+            "h": 210
+          },
+          "serviceDisplay": null,
+          "detailVisible": "none",
+          "corpsOverflow": "auto",
+          "corpsScrollH": 530,
+          "corpsClientH": 210,
+          "scrollOverflow": "visible",
+          "scrollH": 0,
+          "scrollContentH": 0,
+          "texte": "MISSIONS (SERVICES) | À faire 5 | En cours 0 | En retard 1 | CMIL | 2 | MISSIONS CHAUDES | 2 | 1"
+        }
+      ]
+    },
+    "erreurs": []
+  },
+  "1600x900": {
+    "mesures": {
+      "cartes": [
+        {
+          "code": "fabtrack_missions",
+          "taille": "large",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "horloge",
+          "taille": "tuile",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "timer",
+          "taille": "tuile",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_missions",
+          "taille": "large",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        }
+      ],
+      "timer": {
+        "card": {
+          "t": 150,
+          "b": 260,
+          "l": 1133,
+          "r": 1581,
+          "w": 448,
+          "h": 111
+        },
+        "entete": {
+          "t": 161,
+          "b": 185,
+          "l": 1144,
+          "r": 1570,
+          "w": 426,
+          "h": 24
+        },
+        "corps": {
+          "t": 187,
+          "b": 227,
+          "l": 1144,
+          "r": 1570,
+          "w": 426,
+          "h": 40
+        },
+        "termine": {
+          "t": 175,
+          "b": 239,
+          "l": 1144,
+          "r": 1570,
+          "w": 426,
+          "h": 63
+        },
+        "texte": {
+          "t": 214,
+          "b": 232,
+          "l": 1256,
+          "r": 1458,
+          "w": 202,
+          "h": 18
+        },
+        "pied": {
+          "t": 231,
+          "b": 249,
+          "l": 1144,
+          "r": 1570,
+          "w": 426,
+          "h": 18
+        },
+        "chevaucheEntete": true,
+        "debordeCorps": true
+      },
+      "horloge": {
+        "card": {
+          "t": 19,
+          "b": 125,
+          "l": 1133,
+          "r": 1581,
+          "w": 448,
+          "h": 106
+        },
+        "entete": {
+          "t": 30,
+          "b": 54,
+          "l": 1144,
+          "r": 1570,
+          "w": 426,
+          "h": 24
+        },
+        "corps": {
+          "t": 56,
+          "b": 114,
+          "l": 1144,
+          "r": 1570,
+          "w": 426,
+          "h": 58
+        },
+        "heure": {
+          "t": 56,
+          "b": 83,
+          "l": 1144,
+          "r": 1570,
+          "w": 426,
+          "h": 27
+        },
+        "chevaucheEntete": false,
+        "debordeCorps": false
+      },
+      "missions": [
+        {
+          "cls": "widget widget-fabtrack-missions missions-widget fs-widget-theme-sombre missions-avec-detail rotation-active avec-defilement",
+          "taille": "large",
+          "card": {
+            "t": 19,
+            "b": 881,
+            "l": 19,
+            "r": 1109,
+            "w": 1090,
+            "h": 862
+          },
+          "corps": {
+            "t": 118,
+            "b": 858,
+            "l": 42,
+            "r": 1086,
+            "w": 1044,
+            "h": 740
+          },
+          "serviceDisplay": "none",
+          "detailVisible": "flex",
+          "corpsOverflow": "hidden",
+          "corpsScrollH": 740,
+          "corpsClientH": 740,
+          "scrollOverflow": "hidden",
+          "scrollH": 654,
+          "scrollContentH": 431,
+          "texte": "MISSIONS | À faire 3 | En cours 5 | En retard 2 | 3 | missions à faire | MISSIONS CHAUDES | 3 | "
+        },
+        {
+          "cls": "widget widget-fabtrack-missions missions-widget fs-widget-theme-sombre missions-etroit",
+          "taille": "large",
+          "card": {
+            "t": 285,
+            "b": 881,
+            "l": 1133,
+            "r": 1581,
+            "w": 448,
+            "h": 596
+          },
+          "corps": {
+            "t": 409,
+            "b": 858,
+            "l": 1156,
+            "r": 1558,
+            "w": 402,
+            "h": 449
+          },
+          "serviceDisplay": null,
+          "detailVisible": "none",
+          "corpsOverflow": "auto",
+          "corpsScrollH": 658,
+          "corpsClientH": 449,
+          "scrollOverflow": "visible",
+          "scrollH": 0,
+          "scrollContentH": 0,
+          "texte": "MISSIONS (SERVICES) | À faire 5 | En cours 0 | En retard 1 | Tous | 5 | CMIL | 2 | Rectorat | 1 | Ma"
+        }
+      ]
+    },
+    "erreurs": []
+  },
+  "1920x1080": {
+    "mesures": {
+      "cartes": [
+        {
+          "code": "fabtrack_missions",
+          "taille": "large",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "horloge",
+          "taille": "tuile",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "timer",
+          "taille": "tuile",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_missions",
+          "taille": "large",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        }
+      ],
+      "timer": {
+        "card": {
+          "t": 175,
+          "b": 312,
+          "l": 1359,
+          "r": 1901,
+          "w": 542,
+          "h": 137
+        },
+        "entete": {
+          "t": 186,
+          "b": 210,
+          "l": 1370,
+          "r": 1890,
+          "w": 520,
+          "h": 24
+        },
+        "corps": {
+          "t": 212,
+          "b": 278,
+          "l": 1370,
+          "r": 1890,
+          "w": 520,
+          "h": 66
+        },
+        "termine": {
+          "t": 212,
+          "b": 278,
+          "l": 1370,
+          "r": 1890,
+          "w": 520,
+          "h": 66
+        },
+        "texte": {
+          "t": 252,
+          "b": 270,
+          "l": 1529,
+          "r": 1731,
+          "w": 202,
+          "h": 18
+        },
+        "pied": {
+          "t": 282,
+          "b": 301,
+          "l": 1370,
+          "r": 1890,
+          "w": 520,
+          "h": 18
+        },
+        "chevaucheEntete": false,
+        "debordeCorps": false
+      },
+      "horloge": {
+        "card": {
+          "t": 19,
+          "b": 150,
+          "l": 1359,
+          "r": 1901,
+          "w": 542,
+          "h": 131
+        },
+        "entete": {
+          "t": 30,
+          "b": 54,
+          "l": 1370,
+          "r": 1890,
+          "w": 520,
+          "h": 24
+        },
+        "corps": {
+          "t": 56,
+          "b": 139,
+          "l": 1370,
+          "r": 1890,
+          "w": 520,
+          "h": 83
+        },
+        "heure": {
+          "t": 56,
+          "b": 83,
+          "l": 1370,
+          "r": 1890,
+          "w": 520,
+          "h": 27
+        },
+        "chevaucheEntete": false,
+        "debordeCorps": false
+      },
+      "missions": [
+        {
+          "cls": "widget widget-fabtrack-missions missions-widget fs-widget-theme-sombre missions-avec-detail rotation-active avec-defilement",
+          "taille": "large",
+          "card": {
+            "t": 19,
+            "b": 1061,
+            "l": 19,
+            "r": 1334,
+            "w": 1315,
+            "h": 1042
+          },
+          "corps": {
+            "t": 118,
+            "b": 1038,
+            "l": 42,
+            "r": 1311,
+            "w": 1269,
+            "h": 920
+          },
+          "serviceDisplay": "none",
+          "detailVisible": "flex",
+          "corpsOverflow": "hidden",
+          "corpsScrollH": 920,
+          "corpsClientH": 920,
+          "scrollOverflow": "hidden",
+          "scrollH": 834,
+          "scrollContentH": 431,
+          "texte": "MISSIONS | À faire 3 | En cours 5 | En retard 2 | 3 | missions à faire | MISSIONS CHAUDES | 3 | "
+        },
+        {
+          "cls": "widget widget-fabtrack-missions missions-widget fs-widget-theme-sombre missions-etroit",
+          "taille": "large",
+          "card": {
+            "t": 336,
+            "b": 1061,
+            "l": 1359,
+            "r": 1901,
+            "w": 542,
+            "h": 725
+          },
+          "corps": {
+            "t": 460,
+            "b": 1038,
+            "l": 1382,
+            "r": 1878,
+            "w": 496,
+            "h": 578
+          },
+          "serviceDisplay": null,
+          "detailVisible": "none",
+          "corpsOverflow": "auto",
+          "corpsScrollH": 634,
+          "corpsClientH": 578,
+          "scrollOverflow": "visible",
+          "scrollH": 0,
+          "scrollContentH": 0,
+          "texte": "MISSIONS (SERVICES) | À faire 5 | En cours 0 | En retard 1 | Tous | 5 | CMIL | 2 | Rectorat | 1 | Ma"
+        }
+      ]
+    },
+    "erreurs": []
+  },
+  "2560x1440": {
+    "mesures": {
+      "cartes": [
+        {
+          "code": "fabtrack_missions",
+          "taille": "large",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "horloge",
+          "taille": "tuile",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "timer",
+          "taille": "tuile",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        },
+        {
+          "code": "fabtrack_missions",
+          "taille": "large",
+          "overflowX": 0,
+          "overflowY": 0,
+          "horsCarte": 0
+        }
+      ],
+      "timer": {
+        "card": {
+          "t": 225,
+          "b": 414,
+          "l": 1811,
+          "r": 2541,
+          "w": 731,
+          "h": 189
+        },
+        "entete": {
+          "t": 238,
+          "b": 266,
+          "l": 1824,
+          "r": 2528,
+          "w": 705,
+          "h": 28
+        },
+        "corps": {
+          "t": 270,
+          "b": 379,
+          "l": 1824,
+          "r": 2528,
+          "w": 705,
+          "h": 109
+        },
+        "termine": {
+          "t": 285,
+          "b": 364,
+          "l": 1824,
+          "r": 2528,
+          "w": 705,
+          "h": 79
+        },
+        "texte": {
+          "t": 332,
+          "b": 354,
+          "l": 2046,
+          "r": 2305,
+          "w": 259,
+          "h": 22
+        },
+        "pied": {
+          "t": 383,
+          "b": 401,
+          "l": 1824,
+          "r": 2528,
+          "w": 705,
+          "h": 18
+        },
+        "chevaucheEntete": false,
+        "debordeCorps": false
+      },
+      "horloge": {
+        "card": {
+          "t": 19,
+          "b": 200,
+          "l": 1811,
+          "r": 2541,
+          "w": 731,
+          "h": 181
+        },
+        "entete": {
+          "t": 32,
+          "b": 60,
+          "l": 1824,
+          "r": 2528,
+          "w": 705,
+          "h": 28
+        },
+        "corps": {
+          "t": 64,
+          "b": 187,
+          "l": 1824,
+          "r": 2528,
+          "w": 705,
+          "h": 123
+        },
+        "heure": {
+          "t": 84,
+          "b": 123,
+          "l": 1824,
+          "r": 2528,
+          "w": 705,
+          "h": 40
+        },
+        "chevaucheEntete": false,
+        "debordeCorps": false
+      },
+      "missions": [
+        {
+          "cls": "widget widget-fabtrack-missions missions-widget fs-widget-theme-sombre missions-avec-detail rotation-active avec-defilement",
+          "taille": "large",
+          "card": {
+            "t": 19,
+            "b": 1421,
+            "l": 19,
+            "r": 1786,
+            "w": 1767,
+            "h": 1402
+          },
+          "corps": {
+            "t": 118,
+            "b": 1398,
+            "l": 42,
+            "r": 1763,
+            "w": 1721,
+            "h": 1280
+          },
+          "serviceDisplay": "none",
+          "detailVisible": "flex",
+          "corpsOverflow": "hidden",
+          "corpsScrollH": 1280,
+          "corpsClientH": 1280,
+          "scrollOverflow": "hidden",
+          "scrollH": 1194,
+          "scrollContentH": 431,
+          "texte": "MISSIONS | À faire 3 | En cours 5 | En retard 2 | 3 | missions à faire | MISSIONS CHAUDES | 3 | "
+        },
+        {
+          "cls": "widget widget-fabtrack-missions missions-widget fs-widget-theme-sombre missions-etroit",
+          "taille": "large",
+          "card": {
+            "t": 439,
+            "b": 1421,
+            "l": 1811,
+            "r": 2541,
+            "w": 731,
+            "h": 983
+          },
+          "corps": {
+            "t": 562,
+            "b": 1398,
+            "l": 1834,
+            "r": 2518,
+            "w": 685,
+            "h": 836
+          },
+          "serviceDisplay": null,
+          "detailVisible": "none",
+          "corpsOverflow": "auto",
+          "corpsScrollH": 836,
+          "corpsClientH": 836,
+          "scrollOverflow": "visible",
+          "scrollH": 0,
+          "scrollContentH": 0,
+          "texte": "MISSIONS (SERVICES) | À faire 5 | En cours 0 | En retard 1 | Tous | 5 | CMIL | 2 | Rectorat | 1 | Ma"
+        }
+      ]
+    },
+    "erreurs": []
+  }
+}

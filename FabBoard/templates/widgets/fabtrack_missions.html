@@ -874,6 +874,10 @@
     flex: 1 1 auto;
     min-height: 0;
     overflow: hidden;
+    /* Fondu bas : la liste qui continue sous le bord se lit comme un
+       défilement interne propre, jamais comme une ligne coupée net. */
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 12px), transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 12px), transparent 100%);
 }
 .widget.widget-fabtrack-missions.missions-avec-detail .missions-liste-piste {
     display: flex;
@@ -883,18 +887,37 @@
 }
 .widget.widget-fabtrack-missions.missions-avec-detail.sans-defilement .missions-liste-scroll {
     overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--fs-w-border-strong) transparent;
+    overscroll-behavior: contain;
 }
-/* Pleine page (deux panneaux) : la colonne Service et son libellé sont
-   retirés ; il reste le titre, la note, l'état et l'échéance. La catégorie
-   et la dernière étape restent dans le volet détails. */
+/* Marge basse de la piste : la dernière ligne et son badge restent entiers
+   quand la liste défile ou quand le défilement automatique arrive en bas. */
+.widget.widget-fabtrack-missions.missions-avec-detail .missions-liste-piste {
+    padding-bottom: calc(1.25rem * var(--ws, 1));
+}
+/* Pleine page sans volet détails : la liste garde son propre défilement et
+   une marge basse franche, sans bordure arrondie qui coupe la dernière ligne. */
+.widget.widget-fabtrack-missions.missions-pleine-page:not(.missions-avec-detail) .missions-corps {
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--fs-w-border-strong) transparent;
+    padding-bottom: calc(0.85rem * var(--ws, 1));
+}
+/* Pleine page : la colonne Service et son libellé sont retirés quelle que
+   soit la largeur, dans le tableau, les missions chaudes et le volet
+   détails. En deux panneaux, la catégorie et la dernière étape restent dans
+   le volet détails (titre, note, état, échéance dans la liste). */
 .widget-fabtrack-missions.missions-avec-detail .missions-table th:nth-child(3),
 .widget-fabtrack-missions.missions-avec-detail .missions-table td:nth-child(3),
 .widget-fabtrack-missions.missions-avec-detail .missions-table th:nth-child(5),
-.widget-fabtrack-missions.missions-avec-detail .missions-table td:nth-child(5),
-.widget-fabtrack-missions.missions-avec-detail .missions-table th.service-head,
-.widget-fabtrack-missions.missions-avec-detail .missions-table td.service-cell,
-.widget-fabtrack-missions.missions-avec-detail .mission-chaud-service,
-.widget-fabtrack-missions.missions-avec-detail .missions-detail-service {
+.widget-fabtrack-missions.missions-avec-detail .missions-table td:nth-child(5) {
+    display: none;
+}
+.widget-fabtrack-missions.missions-pleine-page .missions-table th.service-head,
+.widget-fabtrack-missions.missions-pleine-page .missions-table td.service-cell,
+.widget-fabtrack-missions.missions-pleine-page .mission-chaud-service,
+.widget-fabtrack-missions.missions-pleine-page .missions-detail-service {
     display: none;
 }
 .widget.widget-fabtrack-missions.missions-avec-detail .missions-detail {
@@ -1077,9 +1100,13 @@
         if (!root.classList) return;
         const largeur = root.clientWidth || 0;
         const hauteur = root.clientHeight || 0;
-        // Volet détails : deux panneaux seulement quand le widget est assez
-        // grand ; en petit format la liste reste seule.
-        const avecDetail = largeur >= 900 && hauteur >= 520;
+        // Pleine page : grand widget en hauteur, même dans un cadre étroit
+        // (1280 px). Le Service y est retiré quelle que soit la largeur.
+        const pleinePage = largeur >= 600 && hauteur >= 520;
+        // Volet détails : deux panneaux quand le cadre est assez large pour
+        // les loger ; sinon la liste reste seule.
+        const avecDetail = largeur >= 760 && hauteur >= 520;
+        root.classList.toggle('missions-pleine-page', pleinePage);
         root.classList.toggle('missions-avec-detail', avecDetail);
         root.classList.toggle('missions-etroit', largeur > 0 && largeur < 760);
         root.classList.toggle('rotation-active', avecDetail && rotationDetail);
